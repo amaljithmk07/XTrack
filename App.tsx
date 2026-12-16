@@ -164,10 +164,32 @@ const AppShell: React.FC = () => {
       : undefined;
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.background }]}>
+    <View
+      style={[
+        styles.root,
+        {
+          backgroundColor:
+            Platform.OS === 'web'
+              ? theme.isDark
+                ? '#020203'
+                : '#EAE6DC'
+              : theme.background,
+        },
+      ]}
+    >
       <StatusBar style={theme.isDark ? 'light' : 'dark'} />
 
-      <View style={[styles.phoneFrame, { backgroundColor: theme.background }]}>
+      <View
+        style={[
+          styles.phoneFrame,
+          { backgroundColor: theme.background },
+          Platform.OS === 'web' && {
+            borderLeftWidth: 0.75,
+            borderRightWidth: 0.75,
+            borderColor: theme.border,
+          },
+        ]}
+      >
         {/* Main scrollable viewport wrapped in BlurTargetView so Android blurs cleanly behind floating glass */}
         <BlurTargetView ref={blurTargetRef} style={styles.blurTarget}>
           {/* Subtle ambient gold glow at the top of the vault */}
@@ -261,7 +283,7 @@ const AppShell: React.FC = () => {
               </View>
               <View>
                 <Text style={[styles.appName, { color: theme.textPrimary }]}>XTrack</Text>
-                <Text style={[styles.tabSubtitle, { color: theme.primary }]}>
+                <Text style={[styles.tabSubtitle, { color: theme.textMuted }]}>
                   {currentTabMeta.subtitle}
                 </Text>
               </View>
@@ -273,13 +295,18 @@ const AppShell: React.FC = () => {
                 onPress={() => setFlowGuideVisible(true)}
                 style={[
                   styles.glassIconBtn,
-                  { backgroundColor: theme.primarySoft, borderColor: theme.glassBorder },
+                  {
+                    backgroundColor: theme.isDark
+                      ? 'rgba(255, 255, 255, 0.06)'
+                      : 'rgba(0, 0, 0, 0.04)',
+                    borderColor: theme.border,
+                  },
                 ]}
               >
                 <MaterialCommunityIcons
                   name="help-circle-outline"
                   size={17}
-                  color={theme.primaryBright}
+                  color={theme.textSecondary}
                 />
               </Pressable>
               {data.settings.lockEnabled && (
@@ -288,7 +315,12 @@ const AppShell: React.FC = () => {
                   onPress={lockVaultNow}
                   style={[
                     styles.glassIconBtn,
-                    { backgroundColor: theme.primarySoft, borderColor: theme.glassBorder },
+                    {
+                      backgroundColor: theme.isDark
+                        ? 'rgba(255, 255, 255, 0.06)'
+                        : 'rgba(0, 0, 0, 0.04)',
+                      borderColor: theme.border,
+                    },
                   ]}
                 >
                   <MaterialCommunityIcons
@@ -301,10 +333,9 @@ const AppShell: React.FC = () => {
               <View
                 style={[
                   styles.vaultBadge,
-                  { backgroundColor: theme.primarySoft, borderColor: theme.glassBorder },
+                  { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
                 ]}
               >
-                <MaterialCommunityIcons name="diamond-stone" size={12} color={theme.primaryBright} />
                 <Text style={[styles.vaultText, { color: theme.primaryBright }]}>
                   {data.settings.currency}
                 </Text>
@@ -360,7 +391,7 @@ const styles = StyleSheet.create({
   phoneFrame: {
     flex: 1,
     width: '100%',
-    maxWidth: 540,
+    maxWidth: 460,
     alignSelf: 'center',
     overflow: 'hidden',
   },
@@ -397,11 +428,12 @@ const styles = StyleSheet.create({
     gap: 11,
   },
   logoBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    borderCurve: 'continuous',
     borderWidth: 1,
-    padding: 5,
+    padding: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -412,20 +444,20 @@ const styles = StyleSheet.create({
   appName: {
     fontSize: 16,
     fontWeight: '800',
-    letterSpacing: 0.6,
+    letterSpacing: -0.2,
   },
   tabSubtitle: {
     fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.2,
+    fontWeight: '500',
+    letterSpacing: 0.1,
   },
   vaultBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
     paddingHorizontal: 9,
     paddingVertical: 5,
-    borderRadius: 20,
+    borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   headerRight: {
@@ -434,9 +466,9 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   glassIconBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

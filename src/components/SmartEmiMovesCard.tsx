@@ -109,7 +109,7 @@ export const SmartEmiMovesCard: React.FC<SmartEmiMovesCardProps> = ({
     <View
       style={[
         styles.card,
-        { backgroundColor: theme.surface, borderColor: theme.borderGold },
+        { backgroundColor: theme.surface, borderColor: theme.border },
       ]}
     >
       <View style={[styles.topRim, { backgroundColor: theme.glassTopHighlight }]} />
@@ -336,7 +336,7 @@ export const SmartEmiMovesCard: React.FC<SmartEmiMovesCardProps> = ({
                   key={move.id}
                   style={[
                     styles.moveRow,
-                    { backgroundColor: theme.background, borderColor: theme.border },
+                    { backgroundColor: theme.surfaceElevated },
                   ]}
                 >
                   <View style={[styles.moveIconBox, { backgroundColor: palette.bg }]}>
@@ -524,10 +524,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    padding: 11,
+    padding: 12,
     borderRadius: 16,
     borderCurve: 'continuous',
-    borderWidth: 1,
   },
   moveIconBox: {
     width: 32,

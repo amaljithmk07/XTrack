@@ -430,8 +430,9 @@ const styles = StyleSheet.create({
   shieldOuter: {
     width: 84,
     height: 84,
-    borderRadius: 24,
-    borderWidth: 1.5,
+    borderRadius: 26,
+    borderCurve: 'continuous',
+    borderWidth: 1,
     padding: 14,
     alignItems: 'center',
     justifyContent: 'center',
@@ -494,8 +495,9 @@ const styles = StyleSheet.create({
   },
   keyBtn: {
     flex: 1,
-    height: 62,
-    borderRadius: 18,
+    height: 64,
+    borderRadius: 32,
+    borderCurve: 'continuous',
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

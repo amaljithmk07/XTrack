@@ -6,12 +6,14 @@ import { useExpenses } from '../context/ExpenseContext';
 import { Category, Transaction } from '../types/expense';
 import { formatCurrency } from '../utils/format';
 
-interface TransactionRowProps {
+export interface TransactionRowProps {
   transaction: Transaction;
   category?: Category;
   onPress: (tx: Transaction) => void;
   onDelete?: (tx: Transaction) => void;
   showDate?: boolean;
+  grouped?: boolean;
+  showDivider?: boolean;
 }
 
 export const TransactionRow: React.FC<TransactionRowProps> = ({
@@ -20,6 +22,8 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
   onPress,
   onDelete,
   showDate = false,
+  grouped = false,
+  showDivider = false,
 }) => {
   const { theme, data } = useExpenses();
   const isIncome = transaction.type === 'income';
@@ -34,67 +38,80 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
   }
 
   return (
-    <Pressable
-      onPress={() => onPress(transaction)}
-      style={({ pressed }) => [
-        styles.row,
-        {
-          backgroundColor: theme.surface,
-          borderColor: theme.border,
-          opacity: pressed ? 0.85 : 1,
-        },
-      ]}
-    >
-      <View
-        style={[
-          styles.iconBadge,
-          { backgroundColor: `${color}1A`, borderColor: `${color}45` },
+    <View>
+      <Pressable
+        onPress={() => onPress(transaction)}
+        style={({ pressed }) => [
+          styles.row,
+          grouped
+            ? {
+                backgroundColor: pressed ? theme.surfaceElevated : 'transparent',
+                borderWidth: 0,
+                borderRadius: 0,
+                paddingHorizontal: 14,
+                paddingVertical: 13,
+              }
+            : {
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
+                opacity: pressed ? 0.85 : 1,
+              },
         ]}
       >
-        <MaterialCommunityIcons name={iconName} size={20} color={color} />
-      </View>
-
-      <View style={styles.body}>
-        <View style={styles.titleLine}>
-          <Text numberOfLines={1} style={[styles.title, { color: theme.textPrimary }]}>
-            {transaction.title}
-          </Text>
-          {transaction.recurrence !== 'none' && (
-            <View style={[styles.recBadge, { backgroundColor: theme.primarySoft }]}>
-              <MaterialCommunityIcons name="sync" size={11} color={theme.primaryBright} />
-              <Text style={[styles.recText, { color: theme.primaryBright }]}>
-                {transaction.recurrence}
-              </Text>
-            </View>
-          )}
-        </View>
-        <Text numberOfLines={1} style={[styles.subtitle, { color: theme.textMuted }]}>
-          {subtitleParts.join(' · ')}
-          {transaction.note ? ` — ${transaction.note}` : ''}
-        </Text>
-      </View>
-
-      <View style={styles.right}>
-        <Text
+        <View
           style={[
-            styles.amount,
-            { color: isIncome ? theme.income : theme.textPrimary },
+            styles.iconBadge,
+            { backgroundColor: `${color}18`, borderColor: `${color}38` },
           ]}
         >
-          {formatCurrency(isIncome ? transaction.amount : -transaction.amount, data.settings.currency, true)}
-        </Text>
-        {onDelete && (
-          <Pressable
-            hitSlop={8}
-            accessibilityLabel={`Delete ${transaction.title}`}
-            onPress={() => onDelete(transaction)}
-            style={styles.deleteBtn}
+          <MaterialCommunityIcons name={iconName} size={19} color={color} />
+        </View>
+
+        <View style={styles.body}>
+          <View style={styles.titleLine}>
+            <Text numberOfLines={1} style={[styles.title, { color: theme.textPrimary }]}>
+              {transaction.title}
+            </Text>
+            {transaction.recurrence !== 'none' && (
+              <View style={[styles.recBadge, { backgroundColor: theme.primarySoft }]}>
+                <MaterialCommunityIcons name="sync" size={11} color={theme.primaryBright} />
+                <Text style={[styles.recText, { color: theme.primaryBright }]}>
+                  {transaction.recurrence}
+                </Text>
+              </View>
+            )}
+          </View>
+          <Text numberOfLines={1} style={[styles.subtitle, { color: theme.textMuted }]}>
+            {subtitleParts.join(' · ')}
+            {transaction.note ? ` — ${transaction.note}` : ''}
+          </Text>
+        </View>
+
+        <View style={styles.right}>
+          <Text
+            style={[
+              styles.amount,
+              { color: isIncome ? theme.income : theme.textPrimary },
+            ]}
           >
-            <MaterialCommunityIcons name="trash-can-outline" size={15} color={theme.textMuted} />
-          </Pressable>
-        )}
-      </View>
-    </Pressable>
+            {formatCurrency(isIncome ? transaction.amount : -transaction.amount, data.settings.currency, true)}
+          </Text>
+          {onDelete && (
+            <Pressable
+              hitSlop={8}
+              accessibilityLabel={`Delete ${transaction.title}`}
+              onPress={() => onDelete(transaction)}
+              style={styles.deleteBtn}
+            >
+              <MaterialCommunityIcons name="trash-can-outline" size={15} color={theme.textMuted} />
+            </Pressable>
+          )}
+        </View>
+      </Pressable>
+      {grouped && showDivider && (
+        <View style={[styles.groupedDivider, { backgroundColor: theme.border }]} />
+      )}
+    </View>
   );
 };
 
@@ -103,17 +120,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 13,
-    borderRadius: 16,
+    borderRadius: 18,
+    borderCurve: 'continuous',
     borderWidth: 1,
     gap: 12,
   },
   iconBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    borderCurve: 'continuous',
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  groupedDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 66,
+    marginRight: 14,
   },
   body: {
     flex: 1,

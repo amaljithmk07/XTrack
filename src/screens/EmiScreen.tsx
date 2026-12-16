@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { AddEmiModal } from '../components/AddEmiModal';
+import { MetallicCard } from '../components/MetallicCard';
 import { SheetHandle } from '../components/SheetHandle';
 import { SmartEmiMovesCard } from '../components/SmartEmiMovesCard';
 import { useExpenses } from '../context/ExpenseContext';
@@ -66,13 +67,8 @@ export const EmiScreen: React.FC = () => {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* EMI Summary Hero */}
-        <View
-          style={[
-            styles.heroCard,
-            { backgroundColor: theme.heroBg, borderColor: theme.heroBorder },
-          ]}
-        >
+        {/* Metallic EMI Summary Hero */}
+        <MetallicCard style={styles.heroCard}>
           <View style={styles.heroTop}>
             <View>
               <Text style={[styles.heroLabel, { color: theme.heroSubtle }]}>
@@ -105,26 +101,21 @@ export const EmiScreen: React.FC = () => {
             )}
           </View>
 
-          <View
-            style={[
-              styles.statsRow,
-              { backgroundColor: 'rgba(255,255,255,0.03)', borderColor: theme.border },
-            ]}
-          >
+          <View style={styles.statsRow}>
             <View style={styles.statBox}>
               <Text style={[styles.statLabel, { color: theme.textSecondary }]}>Principal Left</Text>
               <Text style={[styles.statVal, { color: theme.heroText }]}>
                 {formatCurrency(stats.totalRemainingPrincipal, currency)}
               </Text>
             </View>
-            <View style={[styles.dividerV, { backgroundColor: theme.borderGold }]} />
+            <View style={styles.dividerV} />
             <View style={styles.statBox}>
               <Text style={[styles.statLabel, { color: theme.textSecondary }]}>Interest Left</Text>
               <Text style={[styles.statVal, { color: theme.heroText }]}>
                 {formatCurrency(stats.totalRemainingInterest, currency)}
               </Text>
             </View>
-            <View style={[styles.dividerV, { backgroundColor: theme.borderGold }]} />
+            <View style={styles.dividerV} />
             <View style={styles.statBox}>
               <Text style={[styles.statLabel, { color: theme.textSecondary }]}>Avg Rate</Text>
               <Text style={[styles.statVal, { color: theme.primaryBright }]}>
@@ -132,7 +123,7 @@ export const EmiScreen: React.FC = () => {
               </Text>
             </View>
           </View>
-        </View>
+        </MetallicCard>
 
         {/* Header Row */}
         <View style={styles.sectionHeader}>
@@ -409,9 +400,6 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   heroCard: {
-    borderRadius: 26,
-    borderCurve: 'continuous',
-    borderWidth: 1,
     padding: 20,
     gap: 16,
   },
@@ -422,13 +410,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   heroLabel: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '700',
-    letterSpacing: 1.1,
+    letterSpacing: 1.4,
   },
   heroAmount: {
-    fontSize: 30,
+    fontSize: 32,
     fontWeight: '800',
+    letterSpacing: -0.7,
     marginTop: 4,
     fontVariant: ['tabular-nums'],
   },
@@ -448,8 +437,8 @@ const styles = StyleSheet.create({
   statsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.035)',
     padding: 12,
   },
   statBox: {
@@ -466,8 +455,9 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   dividerV: {
-    width: 1,
+    width: StyleSheet.hairlineWidth,
     height: 30,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
     opacity: 0.5,
     marginHorizontal: 8,
   },

@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useMemo } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { MetallicCard } from '../components/MetallicCard';
 import { MonthSelector } from '../components/MonthSelector';
 import { SalaryCoachCard } from '../components/SalaryCoachCard';
 import { TransactionRow } from '../components/TransactionRow';
@@ -90,13 +91,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     >
       <MonthSelector />
 
-      {/* Obsidian & Gold Hero Card */}
-      <View
-        style={[
-          styles.heroCard,
-          { backgroundColor: theme.heroBg, borderColor: theme.heroBorder },
-        ]}
-      >
+      {/* Metallic Obsidian & Gold Hero Card */}
+      <MetallicCard style={styles.heroCard}>
         <View style={styles.heroTop}>
           <View>
             <Text style={[styles.heroLabel, { color: theme.heroSubtle }]}>
@@ -113,7 +109,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
               ]}
             >
-              <MaterialCommunityIcons name="speedometer" size={14} color={theme.primaryBright} />
+              <MaterialCommunityIcons name="speedometer" size={13} color={theme.primaryBright} />
               <Text style={[styles.savingsText, { color: theme.primaryBright }]}>
                 {formatCurrency(salaryAnalysis.safeDailySpend, currency)}/day
               </Text>
@@ -121,19 +117,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           )}
         </View>
 
-        <View
-          style={[
-            styles.cashflowRow,
-            { backgroundColor: 'rgba(255,255,255,0.03)', borderColor: theme.border },
-          ]}
-        >
+        <View style={styles.cashflowRow}>
           <View style={styles.cashflowBox}>
             <View style={styles.cashflowHeader}>
               <View style={[styles.arrowDot, { backgroundColor: theme.incomeSoft }]}>
-                <MaterialCommunityIcons name="arrow-bottom-left" size={14} color={theme.income} />
+                <MaterialCommunityIcons name="arrow-bottom-left" size={13} color={theme.income} />
               </View>
               <Text style={[styles.cashflowCaption, { color: theme.textSecondary }]}>
-                Salary & Income
+                Income
               </Text>
             </View>
             <Text style={[styles.cashflowAmount, { color: theme.heroText }]}>
@@ -141,15 +132,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </Text>
           </View>
 
-          <View style={[styles.dividerV, { backgroundColor: theme.borderGold }]} />
+          <View style={styles.dividerV} />
 
           <View style={styles.cashflowBox}>
             <View style={styles.cashflowHeader}>
               <View style={[styles.arrowDot, { backgroundColor: theme.expenseSoft }]}>
-                <MaterialCommunityIcons name="arrow-top-right" size={14} color={theme.expense} />
+                <MaterialCommunityIcons name="arrow-top-right" size={13} color={theme.expense} />
               </View>
               <Text style={[styles.cashflowCaption, { color: theme.textSecondary }]}>
-                Total Spent
+                Spent
               </Text>
             </View>
             <Text style={[styles.cashflowAmount, { color: theme.heroText }]}>
@@ -168,7 +159,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 {formatCurrency(summary.expense, currency)} / {formatCurrency(overallBudget, currency)}
               </Text>
             </View>
-            <View style={[styles.budgetTrack, { backgroundColor: 'rgba(255,255,255,0.08)' }]}>
+            <View style={[styles.budgetTrack, { backgroundColor: 'rgba(255,255,255,0.09)' }]}>
               <View
                 style={[
                   styles.budgetFill,
@@ -178,6 +169,48 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </View>
           </View>
         )}
+      </MetallicCard>
+
+      {/* Quick Action Strip */}
+      <View style={styles.quickStrip}>
+        <Pressable
+          onPress={onOpenAddSalary}
+          style={({ pressed }) => [
+            styles.quickBtn,
+            { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.8 : 1 },
+          ]}
+        >
+          <View style={[styles.quickIcon, { backgroundColor: theme.incomeSoft }]}>
+            <MaterialCommunityIcons name="arrow-bottom-left" size={16} color={theme.income} />
+          </View>
+          <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>Add Salary</Text>
+        </Pressable>
+
+        <Pressable
+          onPress={onOpenAdd}
+          style={({ pressed }) => [
+            styles.quickBtn,
+            { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.8 : 1 },
+          ]}
+        >
+          <View style={[styles.quickIcon, { backgroundColor: theme.primarySoft }]}>
+            <MaterialCommunityIcons name="plus" size={17} color={theme.primaryBright} />
+          </View>
+          <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>Log Expense</Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => onNavigateTab('emis')}
+          style={({ pressed }) => [
+            styles.quickBtn,
+            { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.8 : 1 },
+          ]}
+        >
+          <View style={[styles.quickIcon, { backgroundColor: theme.warningSoft }]}>
+            <MaterialCommunityIcons name="lightning-bolt" size={16} color={theme.primaryBright} />
+          </View>
+          <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>Smart EMI</Text>
+        </Pressable>
       </View>
 
       {/* Guided Getting Started Flow (shown until salary & first expense are logged) */}
@@ -185,19 +218,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <View
           style={[
             styles.flowCard,
-            { backgroundColor: theme.surface, borderColor: theme.borderGold },
+            { backgroundColor: theme.surface, borderColor: theme.border },
           ]}
         >
           <View style={styles.flowHeader}>
             <View style={styles.flowTitleRow}>
-              <MaterialCommunityIcons name="compass-outline" size={18} color={theme.primaryBright} />
+              <MaterialCommunityIcons name="compass-outline" size={17} color={theme.primaryBright} />
               <Text style={[styles.flowTitle, { color: theme.textPrimary }]}>
-                Getting Started Flow
+                Quick Setup
               </Text>
             </View>
             <Pressable onPress={onOpenGuide}>
               <Text style={[styles.flowLink, { color: theme.primaryBright }]}>
-                Full Guide
+                App Flow
               </Text>
             </Pressable>
           </View>
@@ -206,15 +239,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             onPress={onOpenAddSalary}
             style={[
               styles.flowStep,
-              {
-                backgroundColor: theme.background,
-                borderColor: hasIncome ? theme.income : theme.borderGold,
-              },
+              { backgroundColor: theme.surfaceElevated },
             ]}
           >
             <MaterialCommunityIcons
               name={hasIncome ? 'check-circle' : 'briefcase-outline'}
-              size={20}
+              size={19}
               color={hasIncome ? theme.income : theme.primaryBright}
             />
             <View style={{ flex: 1 }}>
@@ -232,15 +262,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             onPress={onOpenAdd}
             style={[
               styles.flowStep,
-              {
-                backgroundColor: theme.background,
-                borderColor: hasExpense ? theme.income : theme.border,
-              },
+              { backgroundColor: theme.surfaceElevated },
             ]}
           >
             <MaterialCommunityIcons
               name={hasExpense ? 'check-circle' : 'cash-multiple'}
-              size={20}
+              size={19}
               color={hasExpense ? theme.income : theme.primary}
             />
             <View style={{ flex: 1 }}>
@@ -259,10 +286,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               onPress={() => onNavigateTab('emis')}
               style={[
                 styles.miniFlowBtn,
-                { backgroundColor: theme.background, borderColor: theme.border },
+                { backgroundColor: theme.surfaceElevated },
               ]}
             >
-              <MaterialCommunityIcons name="calendar-clock" size={16} color={theme.primaryBright} />
+              <MaterialCommunityIcons name="calendar-clock" size={15} color={theme.primaryBright} />
               <Text style={[styles.miniFlowText, { color: theme.textPrimary }]}>
                 Track EMIs
               </Text>
@@ -271,13 +298,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               onPress={() => onNavigateTab('settings')}
               style={[
                 styles.miniFlowBtn,
-                {
-                  backgroundColor: theme.background,
-                  borderColor: hasEmiOrLock ? theme.income : theme.border,
-                },
+                { backgroundColor: theme.surfaceElevated },
               ]}
             >
-              <MaterialCommunityIcons name="shield-lock" size={16} color={theme.primaryBright} />
+              <MaterialCommunityIcons
+                name="shield-lock"
+                size={15}
+                color={hasEmiOrLock ? theme.income : theme.primaryBright}
+              />
               <Text style={[styles.miniFlowText, { color: theme.textPrimary }]}>
                 Lock Vault
               </Text>
@@ -337,8 +365,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </Text>
           </Pressable>
         ) : (
-          <View style={styles.txList}>
-            {recentTransactions.map((tx) => (
+          <View
+            style={[
+              styles.groupedList,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
+          >
+            {recentTransactions.map((tx, idx) => (
               <TransactionRow
                 key={tx.id}
                 transaction={tx}
@@ -346,6 +379,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 onPress={onEditTransaction}
                 onDelete={handleDelete}
                 showDate
+                grouped
+                showDivider={idx < recentTransactions.length - 1}
               />
             ))}
           </View>
@@ -357,7 +392,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           onPress={() => void Linking.openURL(ANDROID_APK_URL)}
           style={[
             styles.apkCard,
-            { backgroundColor: theme.surface, borderColor: theme.borderGold },
+            { backgroundColor: theme.surface, borderColor: theme.border },
           ]}
         >
           <View style={[styles.apkIcon, { backgroundColor: theme.primarySoft }]}>
@@ -395,9 +430,6 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   heroCard: {
-    borderRadius: 26,
-    borderCurve: 'continuous',
-    borderWidth: 1,
     padding: 20,
     gap: 16,
   },
@@ -408,13 +440,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   heroLabel: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '700',
-    letterSpacing: 1.1,
+    letterSpacing: 1.4,
   },
   heroBalance: {
-    fontSize: 32,
+    fontSize: 34,
     fontWeight: '800',
+    letterSpacing: -0.9,
     marginTop: 4,
     fontVariant: ['tabular-nums'],
   },
@@ -436,7 +469,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 16,
-    borderWidth: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.035)',
     padding: 13,
   },
   cashflowBox: {
@@ -449,9 +482,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   arrowDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -462,13 +495,42 @@ const styles = StyleSheet.create({
   cashflowAmount: {
     fontSize: 17,
     fontWeight: '700',
+    letterSpacing: -0.3,
     fontVariant: ['tabular-nums'],
   },
   dividerV: {
-    width: 1,
-    height: 36,
-    opacity: 0.5,
+    width: StyleSheet.hairlineWidth,
+    height: 34,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
     marginHorizontal: 12,
+  },
+  quickStrip: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  quickBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 11,
+    paddingHorizontal: 8,
+    borderRadius: 18,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+  },
+  quickIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: -0.1,
   },
   budgetBox: {
     gap: 6,
@@ -478,24 +540,25 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   budgetLabel: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   budgetTrack: {
-    height: 7,
-    borderRadius: 4,
+    height: 5,
+    borderRadius: 3,
     overflow: 'hidden',
   },
   budgetFill: {
     height: '100%',
-    borderRadius: 4,
+    borderRadius: 3,
   },
   flowCard: {
-    borderRadius: 20,
+    borderRadius: 22,
+    borderCurve: 'continuous',
     borderWidth: 1,
     padding: 16,
-    gap: 10,
+    gap: 9,
   },
   flowHeader: {
     flexDirection: 'row',
@@ -509,11 +572,12 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   flowTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
+    letterSpacing: -0.2,
   },
   flowLink: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   flowStep: {
@@ -521,11 +585,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     padding: 12,
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: 15,
+    borderCurve: 'continuous',
   },
   flowStepTitle: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '700',
   },
   flowStepSub: {
@@ -534,7 +598,7 @@ const styles = StyleSheet.create({
   },
   flowSplitBtns: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 9,
     marginTop: 2,
   },
   miniFlowBtn: {
@@ -544,8 +608,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: 14,
+    borderCurve: 'continuous',
   },
   miniFlowText: {
     fontSize: 13,
@@ -604,8 +668,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: 'center',
   },
-  txList: {
-    gap: 10,
+  groupedList: {
+    borderRadius: 22,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    overflow: 'hidden',
   },
   apkCard: {
     flexDirection: 'row',

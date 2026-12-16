@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import React, { ComponentRef, RefObject } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useExpenses } from '../context/ExpenseContext';
 
 export interface GlassTabItem<K extends string> {
@@ -115,7 +116,7 @@ export function LiquidGlassTabBar<K extends string>({
         </View>
       </View>
 
-      {/* Detached iOS Liquid Glass Quick-Add Orb */}
+      {/* Detached iOS Liquid Glass Brushed-Gold Quick-Add Orb */}
       <Pressable
         accessibilityLabel="Add transaction"
         onPress={onPressAdd}
@@ -128,9 +129,21 @@ export function LiquidGlassTabBar<K extends string>({
           },
         ]}
       >
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <Defs>
+              <LinearGradient id="orb-gold-grad" x1="0" y1="0" x2="1" y2="1">
+                <Stop offset="0" stopColor="#FCE9A6" stopOpacity="1" />
+                <Stop offset="0.52" stopColor="#DFB94C" stopOpacity="1" />
+                <Stop offset="1" stopColor="#B4881F" stopOpacity="1" />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100" height="100" fill="url(#orb-gold-grad)" />
+          </Svg>
+        </View>
         <View
           pointerEvents="none"
-          style={[styles.orbHighlight, { backgroundColor: 'rgba(255,255,255,0.34)' }]}
+          style={[styles.orbHighlight, { backgroundColor: 'rgba(255,255,255,0.42)' }]}
         />
         <MaterialCommunityIcons
           name="plus"
@@ -154,8 +167,9 @@ const styles = StyleSheet.create({
   },
   pillShell: {
     flex: 1,
-    height: 62,
-    borderRadius: 31,
+    height: 60,
+    borderRadius: 30,
+    borderCurve: 'continuous',
     borderWidth: 1,
     overflow: 'hidden',
     justifyContent: 'center',
@@ -168,10 +182,10 @@ const styles = StyleSheet.create({
   topRim: {
     position: 'absolute',
     top: 0,
-    left: 18,
-    right: 18,
+    left: 20,
+    right: 20,
     height: 1,
-    opacity: 0.65,
+    opacity: 0.7,
   },
   tabsRow: {
     flexDirection: 'row',
@@ -181,8 +195,9 @@ const styles = StyleSheet.create({
   },
   tabBtn: {
     flex: 1,
-    height: 50,
-    borderRadius: 25,
+    height: 48,
+    borderRadius: 24,
+    borderCurve: 'continuous',
     borderWidth: 1,
     borderColor: 'transparent',
     alignItems: 'center',
@@ -191,8 +206,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   tabBtnActive: {
-    shadowColor: '#D4AF37',
-    shadowOpacity: 0.25,
+    shadowColor: '#DFB94C',
+    shadowOpacity: 0.22,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
   },
@@ -201,17 +216,17 @@ const styles = StyleSheet.create({
     letterSpacing: 0.1,
   },
   orbWrap: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    borderWidth: 1.5,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    shadowColor: '#D4AF37',
-    shadowOpacity: 0.45,
+    shadowColor: '#DFB94C',
+    shadowOpacity: 0.42,
     shadowRadius: 14,
-    shadowOffset: { width: 0, height: 5 },
+    shadowOffset: { width: 0, height: 6 },
     elevation: 12,
   },
   orbHighlight: {

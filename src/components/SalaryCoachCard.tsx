@@ -52,20 +52,24 @@ export const SalaryCoachCard: React.FC<SalaryCoachCardProps> = ({
     <View
       style={[
         styles.card,
-        { backgroundColor: theme.surface, borderColor: theme.borderGold },
+        { backgroundColor: theme.surface, borderColor: theme.border },
       ]}
     >
       <View style={styles.header}>
         <View style={styles.titleRow}>
-          <MaterialCommunityIcons name="crown-outline" size={18} color={theme.primaryBright} />
+          <View style={[styles.crownBadge, { backgroundColor: theme.primarySoft }]}>
+            <MaterialCommunityIcons name="crown-outline" size={15} color={theme.primaryBright} />
+          </View>
           <Text style={[styles.title, { color: theme.textPrimary }]}>
             Salary & Spend Advisor
           </Text>
         </View>
         {analysis.income > 0 && (
-          <Text style={[styles.benchmarkText, { color: theme.primary }]}>
-            50 / 30 / 20 Guide
-          </Text>
+          <View style={[styles.guidePill, { backgroundColor: theme.surfaceElevated }]}>
+            <Text style={[styles.benchmarkText, { color: theme.primaryBright }]}>
+              50 · 30 · 20
+            </Text>
+          </View>
         )}
       </View>
 
@@ -92,7 +96,7 @@ export const SalaryCoachCard: React.FC<SalaryCoachCardProps> = ({
             </View>
           </View>
 
-          <View style={[styles.barTrack, { backgroundColor: theme.border }]}>
+          <View style={[styles.barTrack, { backgroundColor: theme.background }]}>
             {analysis.needsPct > 0 && (
               <View
                 style={[
@@ -148,7 +152,7 @@ export const SalaryCoachCard: React.FC<SalaryCoachCardProps> = ({
               key={item.id}
               style={[
                 styles.adviceRow,
-                { backgroundColor: theme.background, borderColor: theme.border },
+                { backgroundColor: theme.surfaceElevated },
               ]}
             >
               <View style={[styles.adviceIcon, { backgroundColor: pal.bg }]}>
@@ -181,10 +185,11 @@ export const SalaryCoachCard: React.FC<SalaryCoachCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 20,
+    borderRadius: 22,
+    borderCurve: 'continuous',
     borderWidth: 1,
     padding: 16,
-    gap: 12,
+    gap: 13,
   },
   header: {
     flexDirection: 'row',
@@ -194,15 +199,30 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 8,
+  },
+  crownBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
+    letterSpacing: -0.2,
+  },
+  guidePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
   },
   benchmarkText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
+    letterSpacing: 0.4,
   },
   splitBarWrap: {
     borderRadius: 14,
@@ -230,13 +250,15 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   barTrack: {
-    height: 8,
-    borderRadius: 4,
+    height: 6,
+    borderRadius: 3,
     flexDirection: 'row',
     overflow: 'hidden',
+    gap: 2,
   },
   barSeg: {
     height: '100%',
+    borderRadius: 3,
   },
   targetHintRow: {
     marginTop: 2,
@@ -253,8 +275,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 10,
     padding: 12,
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: 15,
+    borderCurve: 'continuous',
   },
   adviceIcon: {
     width: 34,
