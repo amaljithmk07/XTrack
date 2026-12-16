@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -119,7 +120,16 @@ export const VaultLockScreen: React.FC = () => {
 
   const handleBiometricPress = async () => {
     setError(null);
-    await unlockWithBiometrics();
+    const res = await unlockWithBiometrics();
+    if (!res.success && res.error && res.error !== 'user_cancel' && res.error !== 'system_cancel' && res.error !== 'app_cancel') {
+      if (res.error === 'not_enrolled') {
+        setError('No fingerprint enrolled in device settings. Use your passcode.');
+      } else if (res.error === 'lockout') {
+        setError('Too many fingerprint attempts. Use your passcode.');
+      } else {
+        setError(res.warning ?? 'Fingerprint unavailable. Use your passcode.');
+      }
+    }
   };
 
   const inCooldown = secondsLeft > 0;
@@ -139,16 +149,14 @@ export const VaultLockScreen: React.FC = () => {
         <View
           style={[
             styles.shieldOuter,
-            { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
+            { backgroundColor: theme.heroBg, borderColor: theme.borderGold },
           ]}
         >
-          <View style={[styles.shieldInner, { backgroundColor: theme.primary }]}>
-            <MaterialCommunityIcons
-              name="shield-lock"
-              size={34}
-              color={theme.primaryTextOnGold}
-            />
-          </View>
+          <Image
+            source={require('../../assets/logo-mark.png')}
+            style={styles.vaultLogo}
+            resizeMode="contain"
+          />
         </View>
 
         <Text style={[styles.brand, { color: theme.primaryBright }]}>XTRACK VAULT</Text>
@@ -422,18 +430,16 @@ const styles = StyleSheet.create({
   shieldOuter: {
     width: 84,
     height: 84,
-    borderRadius: 42,
-    borderWidth: 1,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    padding: 14,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
   },
-  shieldInner: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
-    alignItems: 'center',
-    justifyContent: 'center',
+  vaultLogo: {
+    width: '100%',
+    height: '100%',
   },
   brand: {
     fontSize: 12,

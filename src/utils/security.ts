@@ -70,16 +70,37 @@ export async function getBiometricCapability(): Promise<BiometricCapability> {
   }
 }
 
-export async function authenticateWithBiometrics(): Promise<boolean> {
-  if (Platform.OS === 'web') return false;
+export interface BiometricAuthResult {
+  success: boolean;
+  error?: string;
+  warning?: string;
+}
+
+export async function authenticateWithBiometrics(): Promise<BiometricAuthResult> {
+  if (Platform.OS === 'web') {
+    return { success: false, error: 'not_available', warning: 'Biometrics are only available in the native mobile app.' };
+  }
   try {
     const result = await LocalAuthentication.authenticateAsync({
       promptMessage: 'Unlock Xtrack Vault',
+      promptSubtitle: 'Verify with your fingerprint or biometrics',
       cancelLabel: 'Use Password',
-      disableDeviceFallback: false,
+      disableDeviceFallback: true,
+      biometricsSecurityLevel: 'weak',
     });
-    return result.success;
-  } catch {
-    return false;
+    if (result.success) {
+      return { success: true };
+    }
+    return {
+      success: false,
+      error: result.error,
+      warning: result.warning,
+    };
+  } catch (e) {
+    return {
+      success: false,
+      error: 'unknown',
+      warning: e instanceof Error ? e.message : undefined,
+    };
   }
 }

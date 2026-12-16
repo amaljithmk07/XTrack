@@ -48,8 +48,11 @@ export const PasscodeSetupModal: React.FC<PasscodeSetupModalProps> = ({
     getBiometricCapability().then((cap) => {
       setBioAvailable(cap.available);
       setBioLabel(cap.label);
+      if (!data.settings.lockEnabled && cap.available) {
+        setEnableBiometrics(true);
+      }
     });
-  }, [visible, data.settings.passcodeMode, data.settings.biometricsEnabled]);
+  }, [visible, data.settings.lockEnabled, data.settings.passcodeMode, data.settings.biometricsEnabled]);
 
   const handleSave = async () => {
     if (isUpdating) {

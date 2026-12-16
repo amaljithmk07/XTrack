@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -109,17 +110,17 @@ const AppShell: React.FC = () => {
             <View
               style={[
                 styles.logoBadge,
-                { backgroundColor: theme.primary, borderColor: theme.primaryBright },
+                { backgroundColor: theme.heroBg, borderColor: theme.borderGold },
               ]}
             >
-              <MaterialCommunityIcons
-                name="crown"
-                size={19}
-                color={theme.primaryTextOnGold}
+              <Image
+                source={require('./assets/logo-mark.png')}
+                style={styles.logoImage}
+                resizeMode="contain"
               />
             </View>
             <View>
-              <Text style={[styles.appName, { color: theme.textPrimary }]}>XTRACK</Text>
+              <Text style={[styles.appName, { color: theme.textPrimary }]}>XTrack</Text>
               <Text style={[styles.tabSubtitle, { color: theme.primary }]}>
                 {currentTabMeta.label}
               </Text>
@@ -292,12 +293,17 @@ const styles = StyleSheet.create({
     gap: 11,
   },
   logoBadge: {
-    width: 38,
-    height: 38,
+    width: 40,
+    height: 40,
     borderRadius: 12,
     borderWidth: 1,
+    padding: 5,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  logoImage: {
+    width: '100%',
+    height: '100%',
   },
   appName: {
     fontSize: 16,

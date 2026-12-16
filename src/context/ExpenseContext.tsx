@@ -16,6 +16,7 @@ import { calculateEmiSummary } from '../utils/emi';
 import { getCurrentMonthKey, toDateISO } from '../utils/format';
 import {
   authenticateWithBiometrics,
+  BiometricAuthResult,
   clearVaultPasscode,
   hasVaultPasscode,
   saveVaultPasscode,
@@ -48,7 +49,7 @@ interface ExpenseContextValue {
   setupVaultPasscode: (passcode: string, mode: PasscodeMode, enableBiometrics: boolean) => Promise<void>;
   disableVaultLock: (currentPasscode: string) => Promise<boolean>;
   unlockWithPasscode: (passcode: string) => Promise<boolean>;
-  unlockWithBiometrics: () => Promise<boolean>;
+  unlockWithBiometrics: () => Promise<BiometricAuthResult>;
   lockVaultNow: () => void;
   importCsvData: (csvText: string) => number;
   clearAllData: () => void;
@@ -375,14 +376,14 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return ok;
   }, []);
 
-  const unlockWithBiometrics = useCallback(async (): Promise<boolean> => {
+  const unlockWithBiometrics = useCallback(async (): Promise<BiometricAuthResult> => {
     isAuthenticatingBioRef.current = true;
     try {
-      const ok = await authenticateWithBiometrics();
-      if (ok) {
+      const res = await authenticateWithBiometrics();
+      if (res.success) {
         setIsLocked(false);
       }
-      return ok;
+      return res;
     } finally {
       isAuthenticatingBioRef.current = false;
     }
