@@ -1,9 +1,10 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MonthSelector } from '../components/MonthSelector';
 import { SalaryCoachCard } from '../components/SalaryCoachCard';
 import { TransactionRow } from '../components/TransactionRow';
+import { ANDROID_APK_SIZE, ANDROID_APK_URL, ANDROID_APK_VERSION } from '../constants/links';
 import { useExpenses } from '../context/ExpenseContext';
 import { Transaction } from '../types/expense';
 import { analyzeSalaryAndSpend } from '../utils/advisor';
@@ -235,6 +236,36 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </View>
         )}
       </View>
+
+      {Platform.OS === 'web' && (
+        <Pressable
+          onPress={() => void Linking.openURL(ANDROID_APK_URL)}
+          style={[
+            styles.apkCard,
+            { backgroundColor: theme.surface, borderColor: theme.borderGold },
+          ]}
+        >
+          <View style={[styles.apkIcon, { backgroundColor: theme.primarySoft }]}>
+            <MaterialCommunityIcons name="cellphone" size={22} color={theme.primaryBright} />
+          </View>
+          <View style={styles.apkBody}>
+            <Text style={[styles.apkTitle, { color: theme.textPrimary }]}>
+              Get Xtrack Android App ({ANDROID_APK_VERSION})
+            </Text>
+            <Text style={[styles.apkSub, { color: theme.textSecondary }]}>
+              Offline APK with Fingerprint Lock · {ANDROID_APK_SIZE}
+            </Text>
+          </View>
+          <View style={[styles.apkBtn, { backgroundColor: theme.primary }]}>
+            <MaterialCommunityIcons
+              name="download-outline"
+              size={16}
+              color={theme.primaryTextOnGold}
+            />
+            <Text style={[styles.apkBtnText, { color: theme.primaryTextOnGold }]}>APK</Text>
+          </View>
+        </Pressable>
+      )}
     </ScrollView>
   );
 };
@@ -399,5 +430,43 @@ const styles = StyleSheet.create({
   },
   txList: {
     gap: 10,
+  },
+  apkCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 18,
+    borderWidth: 1,
+  },
+  apkIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  apkBody: {
+    flex: 1,
+    gap: 2,
+  },
+  apkTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  apkSub: {
+    fontSize: 12,
+  },
+  apkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  apkBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
   },
 });

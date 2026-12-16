@@ -3,6 +3,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import React, { useEffect, useState } from 'react';
 import {
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -18,6 +19,7 @@ import {
   CUSTOM_CATEGORY_COLORS,
   CUSTOM_CATEGORY_ICONS,
 } from '../constants/categories';
+import { ANDROID_APK_SIZE, ANDROID_APK_URL, ANDROID_APK_VERSION } from '../constants/links';
 import { useExpenses } from '../context/ExpenseContext';
 import { CurrencyCode, ThemeMode, TransactionType } from '../types/expense';
 import { transactionsToCsv } from '../utils/csv';
@@ -518,6 +520,27 @@ export const SettingsScreen: React.FC = () => {
         <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>
           Vault Data & Backup
         </Text>
+
+        {Platform.OS === 'web' && (
+          <Pressable
+            onPress={() => void Linking.openURL(ANDROID_APK_URL)}
+            style={[
+              styles.actionRow,
+              { borderColor: theme.borderGold, backgroundColor: theme.primarySoft },
+            ]}
+          >
+            <MaterialCommunityIcons name="cellphone" size={20} color={theme.primaryBright} />
+            <View style={styles.actionBody}>
+              <Text style={[styles.actionTitle, { color: theme.textPrimary }]}>
+                Download Android App ({ANDROID_APK_VERSION})
+              </Text>
+              <Text style={[styles.actionSub, { color: theme.textSecondary }]}>
+                Standalone offline APK with Fingerprint Lock · {ANDROID_APK_SIZE}
+              </Text>
+            </View>
+            <MaterialCommunityIcons name="download-outline" size={18} color={theme.primaryBright} />
+          </Pressable>
+        )}
 
         <Pressable
           onPress={handleExportCsv}
