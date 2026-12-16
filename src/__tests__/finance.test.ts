@@ -30,6 +30,7 @@ import {
   sha256Hex,
   verifySaltedPasscodeRecord,
 } from '../utils/hash';
+import { checkForAppUpdate, compareVersions } from '../utils/updateChecker';
 
 const SAMPLE: Transaction[] = [
   {
@@ -421,5 +422,45 @@ describe('vault passcode security', () => {
     expect(verifySaltedPasscodeRecord('2580', rec)).toBe(true);
     expect(verifySaltedPasscodeRecord('0000', rec)).toBe(false);
     expect(verifySaltedPasscodeRecord('2580', 'invalid')).toBe(false);
+  });
+});
+
+describe('in-app update checker', () => {
+  test('compares semantic version strings accurately', () => {
+    expect(compareVersions('1.2.0', '1.1.0')).toBe(1);
+    expect(compareVersions('v1.10.0', '1.2.0')).toBe(1);
+    expect(compareVersions('v1.1.0', '1.1.0')).toBe(0);
+    expect(compareVersions('1.0.9', '1.1.0')).toBe(-1);
+  });
+
+  test('detects remote update and fails silently when offline', async () => {
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          version: '1.2.0',
+          changelog: 'Faster insights',
+          apkUrl: 'https://example.com/xtrack.apk',
+        }),
+      }) as unknown as typeof fetch;
+
+      const available = await checkForAppUpdate('1.1.0');
+      expect(available.hasUpdate).toBe(true);
+      expect(available.latest?.version).toBe('1.2.0');
+
+      const upToDate = await checkForAppUpdate('1.2.0');
+      expect(upToDate.hasUpdate).toBe(false);
+
+      globalThis.fetch = jest
+        .fn()
+        .mockRejectedValue(new Error('Network request failed')) as unknown as typeof fetch;
+
+      const offline = await checkForAppUpdate('1.1.0');
+      expect(offline.hasUpdate).toBe(false);
+      expect(offline.latest).toBeNull();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

@@ -7,6 +7,9 @@ const iconSrc = path.join(root, 'assets', 'icon.png');
 const iconDest = path.join(distDir, 'icon.png');
 const indexPath = path.join(distDir, 'index.html');
 const manifestPath = path.join(distDir, 'manifest.json');
+const releasePath = path.join(root, 'release.json');
+const appJsonPath = path.join(root, 'app.json');
+const versionOutPath = path.join(distDir, 'version.json');
 
 if (!fs.existsSync(distDir) || !fs.existsSync(indexPath)) {
   console.error('dist/index.html not found. Run expo export --platform web first.');
@@ -37,6 +40,19 @@ const manifest = {
 };
 
 fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+
+if (fs.existsSync(releasePath)) {
+  const release = JSON.parse(fs.readFileSync(releasePath, 'utf8'));
+  const appCfg = fs.existsSync(appJsonPath)
+    ? JSON.parse(fs.readFileSync(appJsonPath, 'utf8'))
+    : null;
+  if (appCfg?.expo?.version && release.version && appCfg.expo.version !== release.version) {
+    console.warn(
+      `Warning: release.json (${release.version}) differs from app.json (${appCfg.expo.version})`
+    );
+  }
+  fs.writeFileSync(versionOutPath, JSON.stringify(release, null, 2));
+}
 
 let html = fs.readFileSync(indexPath, 'utf8');
 

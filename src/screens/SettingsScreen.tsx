@@ -19,12 +19,18 @@ import {
   CUSTOM_CATEGORY_COLORS,
   CUSTOM_CATEGORY_ICONS,
 } from '../constants/categories';
-import { ANDROID_APK_SIZE, ANDROID_APK_URL, ANDROID_APK_VERSION } from '../constants/links';
+import {
+  ANDROID_APK_SIZE,
+  ANDROID_APK_URL,
+  ANDROID_APK_VERSION,
+  APP_VERSION,
+} from '../constants/links';
 import { useExpenses } from '../context/ExpenseContext';
 import { CurrencyCode, ThemeMode, TransactionType } from '../types/expense';
 import { transactionsToCsv } from '../utils/csv';
 import { confirmAction, notifyMessage } from '../utils/dialogs';
 import { getBiometricCapability } from '../utils/security';
+import { checkForAppUpdate, ReleaseManifest } from '../utils/updateChecker';
 
 export const SettingsScreen: React.FC = () => {
   const {
@@ -68,6 +74,36 @@ export const SettingsScreen: React.FC = () => {
   const [disablePasscodeInput, setDisablePasscodeInput] = useState('');
   const [bioAvailable, setBioAvailable] = useState(false);
   const [bioLabel, setBioLabel] = useState('Fingerprint');
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateStatusText, setUpdateStatusText] = useState(`Installed v${APP_VERSION}`);
+  const [pendingRelease, setPendingRelease] = useState<ReleaseManifest | null>(null);
+
+  const handleCheckUpdate = async () => {
+    if (pendingRelease) {
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.location.reload();
+      } else {
+        void Linking.openURL(pendingRelease.apkUrl);
+      }
+      return;
+    }
+
+    setCheckingUpdate(true);
+    setUpdateStatusText('Checking for updates...');
+    const res = await checkForAppUpdate();
+    setCheckingUpdate(false);
+
+    if (res.hasUpdate && res.latest) {
+      setPendingRelease(res.latest);
+      setUpdateStatusText(
+        `Update v${res.latest.version} ready · Tap to ${Platform.OS === 'web' ? 'refresh' : 'download APK'}`
+      );
+    } else if (res.latest) {
+      setUpdateStatusText(`You are on the latest version (v${APP_VERSION})`);
+    } else {
+      setUpdateStatusText(`Installed v${APP_VERSION} · Connect to check online`);
+    }
+  };
 
   useEffect(() => {
     getBiometricCapability().then((cap) => {
@@ -541,6 +577,42 @@ export const SettingsScreen: React.FC = () => {
             <MaterialCommunityIcons name="download-outline" size={18} color={theme.primaryBright} />
           </Pressable>
         )}
+
+        <Pressable
+          onPress={() => void handleCheckUpdate()}
+          disabled={checkingUpdate}
+          style={[
+            styles.actionRow,
+            {
+              borderColor: pendingRelease ? theme.borderGold : theme.border,
+              backgroundColor: pendingRelease ? theme.primarySoft : theme.background,
+            },
+          ]}
+        >
+          <MaterialCommunityIcons
+            name="update"
+            size={20}
+            color={pendingRelease ? theme.primaryBright : theme.textSecondary}
+          />
+          <View style={styles.actionBody}>
+            <Text style={[styles.actionTitle, { color: theme.textPrimary }]}>
+              {pendingRelease ? `Update Ready (v${pendingRelease.version})` : 'Check for App Updates'}
+            </Text>
+            <Text
+              style={[
+                styles.actionSub,
+                { color: pendingRelease ? theme.primaryBright : theme.textMuted },
+              ]}
+            >
+              {updateStatusText}
+            </Text>
+          </View>
+          <MaterialCommunityIcons
+            name={pendingRelease ? 'arrow-top-right' : 'refresh'}
+            size={18}
+            color={pendingRelease ? theme.primaryBright : theme.textMuted}
+          />
+        </Pressable>
 
         <Pressable
           onPress={handleExportCsv}

@@ -1,4 +1,7 @@
+export const APP_VERSION = '1.1.0';
+export const VERSION_CHECK_URL = 'https://xtrack-pink.vercel.app/version.json';
+
 export const ANDROID_APK_URL =
-  'https://6slxkizhz5ifnqbs.public.blob.vercel-storage.com/xtrack-v1.0.0.apk';
-export const ANDROID_APK_VERSION = 'v1.0.0';
-export const ANDROID_APK_SIZE = '35.8 MB';
+  'https://6slxkizhz5ifnqbs.public.blob.vercel-storage.com/xtrack-v1.1.0.apk';
+export const ANDROID_APK_VERSION = `v${APP_VERSION}`;
+export const ANDROID_APK_SIZE = '71.3 MB';

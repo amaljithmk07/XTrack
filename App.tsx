@@ -1,9 +1,10 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { StatusBar } from 'expo-status-bar';
-import React, { ComponentRef, useRef, useState } from 'react';
+import React, { ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Image,
   Platform,
   Pressable,
@@ -15,6 +16,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { AddTransactionModal } from './src/components/AddTransactionModal';
 import { AppFlowModal } from './src/components/AppFlowModal';
 import { GlassTabItem, LiquidGlassTabBar } from './src/components/LiquidGlassTabBar';
+import { UpdateBanner } from './src/components/UpdateBanner';
 import { VaultLockScreen } from './src/components/VaultLockScreen';
 import { ExpenseProvider, useExpenses } from './src/context/ExpenseContext';
 import { AnalyticsScreen } from './src/screens/AnalyticsScreen';
@@ -23,6 +25,7 @@ import { HomeScreen } from './src/screens/HomeScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { TransactionsScreen } from './src/screens/TransactionsScreen';
 import { Transaction, TransactionType } from './src/types/expense';
+import { checkForAppUpdate, ReleaseManifest } from './src/utils/updateChecker';
 
 type TabKey = 'home' | 'transactions' | 'emis' | 'analytics' | 'settings';
 
@@ -82,6 +85,30 @@ const AppShell: React.FC = () => {
   const [presetType, setPresetType] = useState<TransactionType>('expense');
   const [presetCategoryId, setPresetCategoryId] = useState<string | undefined>(undefined);
   const [flowGuideVisible, setFlowGuideVisible] = useState(false);
+  const [availableUpdate, setAvailableUpdate] = useState<ReleaseManifest | null>(null);
+  const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
+  const lastUpdateCheckRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (isLoading || isLocked) return;
+
+    const runSilentCheck = () => {
+      const now = Date.now();
+      if (now - lastUpdateCheckRef.current < 10 * 60 * 1000) return;
+      lastUpdateCheckRef.current = now;
+      void checkForAppUpdate().then((res) => {
+        if (res.hasUpdate && res.latest) {
+          setAvailableUpdate(res.latest);
+        }
+      });
+    };
+
+    runSilentCheck();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') runSilentCheck();
+    });
+    return () => sub.remove();
+  }, [isLoading, isLocked]);
 
   if (!isLoading && isLocked) {
     return (
@@ -153,6 +180,12 @@ const AppShell: React.FC = () => {
           />
 
           <View style={[styles.body, { paddingTop: headerHeight }]}>
+            {availableUpdate && dismissedVersion !== availableUpdate.version && (
+              <UpdateBanner
+                release={availableUpdate}
+                onDismiss={() => setDismissedVersion(availableUpdate.version)}
+              />
+            )}
             {isLoading ? (
               <View style={styles.loadingWrap}>
                 <ActivityIndicator size="large" color={theme.primary} />
