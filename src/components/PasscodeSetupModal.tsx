@@ -14,6 +14,7 @@ import {
 import { useExpenses } from '../context/ExpenseContext';
 import { PasscodeMode } from '../types/expense';
 import { getBiometricCapability, verifyVaultPasscode } from '../utils/security';
+import { SheetHandle } from './SheetHandle';
 
 interface PasscodeSetupModalProps {
   visible: boolean;
@@ -88,7 +89,8 @@ export const PasscodeSetupModal: React.FC<PasscodeSetupModalProps> = ({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.backdrop}
       >
-        <View style={[styles.sheet, { backgroundColor: theme.surface, borderColor: theme.borderGold }]}>
+        <View style={[styles.sheet, { backgroundColor: theme.surface, borderColor: theme.glassBorder }]}>
+          <SheetHandle theme={theme} />
           <View style={[styles.header, { borderBottomColor: theme.border }]}>
             <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>
               {isUpdating ? 'Change Vault Lock' : 'Protect Xtrack Vault'}
@@ -268,8 +270,9 @@ const styles = StyleSheet.create({
   },
   sheet: {
     maxHeight: '88%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    borderCurve: 'continuous',
     borderTopWidth: 1,
     overflow: 'hidden',
   },

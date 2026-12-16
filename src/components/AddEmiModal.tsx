@@ -16,6 +16,7 @@ import { useExpenses } from '../context/ExpenseContext';
 import { EmiLoan } from '../types/expense';
 import { calculateEmiSummary } from '../utils/emi';
 import { formatCurrency, toDateISO } from '../utils/format';
+import { SheetHandle } from './SheetHandle';
 
 interface AddEmiModalProps {
   visible: boolean;
@@ -145,7 +146,8 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.backdrop}
       >
-        <View style={[styles.sheet, { backgroundColor: theme.surface }]}>
+        <View style={[styles.sheet, { backgroundColor: theme.surface, borderColor: theme.glassBorder }]}>
+          <SheetHandle theme={theme} />
           <View style={[styles.header, { borderBottomColor: theme.border }]}>
             <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>
               {editingEmi ? 'Edit EMI / Loan' : 'Add EMI / Loan'}
@@ -384,8 +386,10 @@ const styles = StyleSheet.create({
   },
   sheet: {
     maxHeight: '90%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    borderCurve: 'continuous',
+    borderTopWidth: 1,
     overflow: 'hidden',
   },
   header: {

@@ -353,7 +353,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: 16,
-    paddingBottom: 104,
+    paddingBottom: 116,
   },
   sectionHeader: {
     flexDirection: 'row',

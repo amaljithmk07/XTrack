@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { BlurTargetView, BlurView } from 'expo-blur';
 import { StatusBar } from 'expo-status-bar';
-import React, { useState } from 'react';
+import React, { ComponentRef, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -13,6 +14,7 @@ import {
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddTransactionModal } from './src/components/AddTransactionModal';
 import { AppFlowModal } from './src/components/AppFlowModal';
+import { GlassTabItem, LiquidGlassTabBar } from './src/components/LiquidGlassTabBar';
 import { VaultLockScreen } from './src/components/VaultLockScreen';
 import { ExpenseProvider, useExpenses } from './src/context/ExpenseContext';
 import { AnalyticsScreen } from './src/screens/AnalyticsScreen';
@@ -24,13 +26,7 @@ import { Transaction, TransactionType } from './src/types/expense';
 
 type TabKey = 'home' | 'transactions' | 'emis' | 'analytics' | 'settings';
 
-const TAB_ITEMS: {
-  key: TabKey;
-  label: string;
-  subtitle: string;
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
-  activeIcon: keyof typeof MaterialCommunityIcons.glyphMap;
-}[] = [
+const TAB_ITEMS: (GlassTabItem<TabKey> & { subtitle: string })[] = [
   {
     key: 'home',
     label: 'Home',
@@ -78,6 +74,8 @@ const AppShell: React.FC = () => {
     lockVaultNow,
   } = useExpenses();
   const insets = useSafeAreaInsets();
+  const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
+
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [modalVisible, setModalVisible] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
@@ -127,188 +125,170 @@ const AppShell: React.FC = () => {
   };
 
   const currentTabMeta = TAB_ITEMS.find((t) => t.key === activeTab)!;
+  const topInset = Math.max(insets.top, Platform.OS === 'web' ? 10 : 8);
+  const headerHeight = topInset + 56;
+
+  const webGlassHeader =
+    Platform.OS === 'web'
+      ? ({
+          backdropFilter: 'blur(24px) saturate(180%)',
+          WebkitBackdropFilter: 'blur(24px) saturate(180%)',
+        } as Record<string, string>)
+      : undefined;
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
       <StatusBar style={theme.isDark ? 'light' : 'dark'} />
 
-      <View
-        style={[
-          styles.phoneFrame,
-          {
-            backgroundColor: theme.background,
-            paddingTop: Math.max(insets.top, Platform.OS === 'web' ? 12 : 8),
-          },
-        ]}
-      >
-        {/* Top App Bar */}
-        <View style={[styles.topBar, { borderBottomColor: theme.border }]}>
-          <View style={styles.brandRow}>
-            <View
-              style={[
-                styles.logoBadge,
-                { backgroundColor: theme.heroBg, borderColor: theme.borderGold },
-              ]}
-            >
-              <Image
-                source={require('./assets/logo-mark.png')}
-                style={styles.logoImage}
-                resizeMode="contain"
-              />
-            </View>
-            <View>
-              <Text style={[styles.appName, { color: theme.textPrimary }]}>XTrack</Text>
-              <Text style={[styles.tabSubtitle, { color: theme.primary }]}>
-                {currentTabMeta.subtitle}
-              </Text>
-            </View>
-          </View>
+      <View style={[styles.phoneFrame, { backgroundColor: theme.background }]}>
+        {/* Main scrollable viewport wrapped in BlurTargetView so Android blurs cleanly behind floating glass */}
+        <BlurTargetView ref={blurTargetRef} style={styles.blurTarget}>
+          {/* Subtle ambient gold glow at the top of the vault */}
+          <View
+            pointerEvents="none"
+            style={[
+              styles.ambientGlow,
+              { backgroundColor: theme.isDark ? 'rgba(212, 175, 55, 0.06)' : 'rgba(212, 175, 55, 0.09)' },
+            ]}
+          />
 
-          <View style={styles.headerRight}>
-            <Pressable
-              accessibilityLabel="How XTrack works"
-              onPress={() => setFlowGuideVisible(true)}
-              style={[
-                styles.lockBtn,
-                { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
-              ]}
-            >
-              <MaterialCommunityIcons
-                name="help-circle-outline"
-                size={17}
-                color={theme.primaryBright}
-              />
-            </Pressable>
-            {data.settings.lockEnabled && (
-              <Pressable
-                accessibilityLabel="Lock vault"
-                onPress={lockVaultNow}
+          <View style={[styles.body, { paddingTop: headerHeight }]}>
+            {isLoading ? (
+              <View style={styles.loadingWrap}>
+                <ActivityIndicator size="large" color={theme.primary} />
+                <Text style={[styles.loadingText, { color: theme.textMuted }]}>
+                  Preparing your vault...
+                </Text>
+              </View>
+            ) : (
+              <>
+                {activeTab === 'home' && (
+                  <HomeScreen
+                    onOpenAdd={() => openNewModal('expense')}
+                    onOpenAddSalary={() => openNewModal('income', 'inc-salary')}
+                    onOpenGuide={() => setFlowGuideVisible(true)}
+                    onEditTransaction={openEditModal}
+                    onNavigateTab={(tab) => setActiveTab(tab)}
+                  />
+                )}
+                {activeTab === 'transactions' && (
+                  <TransactionsScreen
+                    onOpenAdd={() => openNewModal('expense')}
+                    onEditTransaction={openEditModal}
+                  />
+                )}
+                {activeTab === 'emis' && <EmiScreen />}
+                {activeTab === 'analytics' && (
+                  <AnalyticsScreen
+                    onOpenAddSalary={() => openNewModal('income', 'inc-salary')}
+                    onOpenAddExpense={() => openNewModal('expense')}
+                  />
+                )}
+                {activeTab === 'settings' && <SettingsScreen />}
+              </>
+            )}
+          </View>
+        </BlurTargetView>
+
+        {/* Translucent iOS Liquid Glass Header Bar */}
+        <View
+          style={[
+            styles.topBar,
+            {
+              paddingTop: topInset,
+              borderBottomColor: theme.glassBorder,
+              backgroundColor: theme.glassHeaderBg,
+            },
+            webGlassHeader,
+          ]}
+        >
+          {Platform.OS !== 'web' && (
+            <BlurView
+              intensity={60}
+              tint={theme.isDark ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'}
+              blurMethod="dimezisBlurViewSdk31Plus"
+              blurTarget={blurTargetRef}
+              style={StyleSheet.absoluteFill}
+            />
+          )}
+
+          <View style={styles.topBarContent}>
+            <View style={styles.brandRow}>
+              <View
                 style={[
-                  styles.lockBtn,
-                  { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
+                  styles.logoBadge,
+                  { backgroundColor: theme.heroBg, borderColor: theme.borderGold },
+                ]}
+              >
+                <Image
+                  source={require('./assets/logo-mark.png')}
+                  style={styles.logoImage}
+                  resizeMode="contain"
+                />
+              </View>
+              <View>
+                <Text style={[styles.appName, { color: theme.textPrimary }]}>XTrack</Text>
+                <Text style={[styles.tabSubtitle, { color: theme.primary }]}>
+                  {currentTabMeta.subtitle}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.headerRight}>
+              <Pressable
+                accessibilityLabel="How XTrack works"
+                onPress={() => setFlowGuideVisible(true)}
+                style={[
+                  styles.glassIconBtn,
+                  { backgroundColor: theme.primarySoft, borderColor: theme.glassBorder },
                 ]}
               >
                 <MaterialCommunityIcons
-                  name="lock-outline"
-                  size={16}
+                  name="help-circle-outline"
+                  size={17}
                   color={theme.primaryBright}
                 />
               </Pressable>
-            )}
-            <View
-              style={[
-                styles.vaultBadge,
-                { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
-              ]}
-            >
-              <MaterialCommunityIcons name="diamond-stone" size={13} color={theme.primaryBright} />
-              <Text style={[styles.vaultText, { color: theme.primaryBright }]}>
-                {data.settings.currency}
-              </Text>
+              {data.settings.lockEnabled && (
+                <Pressable
+                  accessibilityLabel="Lock vault"
+                  onPress={lockVaultNow}
+                  style={[
+                    styles.glassIconBtn,
+                    { backgroundColor: theme.primarySoft, borderColor: theme.glassBorder },
+                  ]}
+                >
+                  <MaterialCommunityIcons
+                    name="lock-outline"
+                    size={16}
+                    color={theme.primaryBright}
+                  />
+                </Pressable>
+              )}
+              <View
+                style={[
+                  styles.vaultBadge,
+                  { backgroundColor: theme.primarySoft, borderColor: theme.glassBorder },
+                ]}
+              >
+                <MaterialCommunityIcons name="diamond-stone" size={12} color={theme.primaryBright} />
+                <Text style={[styles.vaultText, { color: theme.primaryBright }]}>
+                  {data.settings.currency}
+                </Text>
+              </View>
             </View>
           </View>
         </View>
 
-        {/* Body */}
-        {isLoading ? (
-          <View style={styles.loadingWrap}>
-            <ActivityIndicator size="large" color={theme.primary} />
-            <Text style={[styles.loadingText, { color: theme.textMuted }]}>
-              Preparing your vault...
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.body}>
-            {activeTab === 'home' && (
-              <HomeScreen
-                onOpenAdd={() => openNewModal('expense')}
-                onOpenAddSalary={() => openNewModal('income', 'inc-salary')}
-                onOpenGuide={() => setFlowGuideVisible(true)}
-                onEditTransaction={openEditModal}
-                onNavigateTab={(tab) => setActiveTab(tab)}
-              />
-            )}
-            {activeTab === 'transactions' && (
-              <TransactionsScreen
-                onOpenAdd={() => openNewModal('expense')}
-                onEditTransaction={openEditModal}
-              />
-            )}
-            {activeTab === 'emis' && <EmiScreen />}
-            {activeTab === 'analytics' && (
-              <AnalyticsScreen
-                onOpenAddSalary={() => openNewModal('income', 'inc-salary')}
-                onOpenAddExpense={() => openNewModal('expense')}
-              />
-            )}
-            {activeTab === 'settings' && <SettingsScreen />}
-          </View>
-        )}
-
-        {/* Floating Quick-Add Button */}
-        <Pressable
-          accessibilityLabel="Add transaction"
-          onPress={() => openNewModal('expense')}
-          style={({ pressed }) => [
-            styles.fab,
-            {
-              backgroundColor: theme.primary,
-              borderColor: theme.primaryBright,
-              bottom: 70 + Math.max(insets.bottom, 8),
-              transform: [{ scale: pressed ? 0.94 : 1 }],
-            },
-          ]}
-        >
-          <MaterialCommunityIcons
-            name="plus"
-            size={28}
-            color={theme.primaryTextOnGold}
-          />
-        </Pressable>
-
-        {/* Bottom Tab Bar */}
-        <View
-          style={[
-            styles.tabBar,
-            {
-              backgroundColor: theme.tabBar,
-              borderTopColor: theme.border,
-              paddingBottom: Math.max(insets.bottom, 10),
-            },
-          ]}
-        >
-          {TAB_ITEMS.map((item) => {
-            const active = activeTab === item.key;
-            return (
-              <Pressable
-                key={item.key}
-                onPress={() => setActiveTab(item.key)}
-                style={styles.tabItem}
-              >
-                <View
-                  style={[
-                    styles.tabIconWrap,
-                    active && { backgroundColor: theme.primarySoft },
-                  ]}
-                >
-                  <MaterialCommunityIcons
-                    name={active ? item.activeIcon : item.icon}
-                    size={21}
-                    color={active ? theme.primaryBright : theme.textMuted}
-                  />
-                </View>
-                <Text
-                  style={[
-                    styles.tabLabel,
-                    { color: active ? theme.primaryBright : theme.textMuted },
-                  ]}
-                >
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        {/* Floating iOS Liquid Glass Navigation Pill + Quick-Add Orb */}
+        <LiquidGlassTabBar
+          items={TAB_ITEMS}
+          activeKey={activeTab}
+          bottomInset={insets.bottom}
+          blurTargetRef={blurTargetRef}
+          onSelect={(key) => setActiveTab(key)}
+          onPressAdd={() => openNewModal('expense')}
+        />
       </View>
 
       <AddTransactionModal
@@ -349,14 +329,34 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 540,
     alignSelf: 'center',
+    overflow: 'hidden',
+  },
+  blurTarget: {
+    flex: 1,
+  },
+  ambientGlow: {
+    position: 'absolute',
+    top: -90,
+    left: -40,
+    right: -40,
+    height: 240,
+    borderRadius: 160,
   },
   topBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    borderBottomWidth: 0.75,
+    overflow: 'hidden',
+    zIndex: 25,
+  },
+  topBarContent: {
+    height: 56,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
   },
   brandRow: {
     flexDirection: 'row',
@@ -364,8 +364,8 @@ const styles = StyleSheet.create({
     gap: 11,
   },
   logoBadge: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
     borderRadius: 12,
     borderWidth: 1,
     padding: 5,
@@ -379,18 +379,18 @@ const styles = StyleSheet.create({
   appName: {
     fontSize: 16,
     fontWeight: '800',
-    letterSpacing: 1.4,
+    letterSpacing: 0.6,
   },
   tabSubtitle: {
     fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.3,
+    fontWeight: '600',
+    letterSpacing: 0.2,
   },
   vaultBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
+    gap: 4,
+    paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 20,
     borderWidth: 1,
@@ -398,9 +398,9 @@ const styles = StyleSheet.create({
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
   },
-  lockBtn: {
+  glassIconBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
@@ -411,7 +411,7 @@ const styles = StyleSheet.create({
   vaultText: {
     fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
   },
   loadingWrap: {
     flex: 1,
@@ -425,40 +425,5 @@ const styles = StyleSheet.create({
   },
   body: {
     flex: 1,
-  },
-  fab: {
-    position: 'absolute',
-    right: 18,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#D4AF37',
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 8,
-  },
-  tabBar: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    paddingTop: 8,
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-  },
-  tabIconWrap: {
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  tabLabel: {
-    fontSize: 11,
-    fontWeight: '700',
   },
 });

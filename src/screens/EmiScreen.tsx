@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { AddEmiModal } from '../components/AddEmiModal';
+import { SheetHandle } from '../components/SheetHandle';
 import { useExpenses } from '../context/ExpenseContext';
 import { EmiLoan } from '../types/expense';
 import { confirmAction, notifyMessage } from '../utils/dialogs';
@@ -331,7 +332,8 @@ export const EmiScreen: React.FC = () => {
         onRequestClose={() => setScheduleEmi(null)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={[styles.scheduleSheet, { backgroundColor: theme.surface }]}>
+          <View style={[styles.scheduleSheet, { backgroundColor: theme.surface, borderColor: theme.glassBorder }]}>
+            <SheetHandle theme={theme} />
             <View style={[styles.scheduleHeader, { borderBottomColor: theme.border }]}>
               <View>
                 <Text style={[styles.scheduleTitle, { color: theme.textPrimary }]}>
@@ -400,11 +402,12 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 16,
-    paddingBottom: 104,
+    paddingBottom: 116,
     gap: 16,
   },
   heroCard: {
-    borderRadius: 24,
+    borderRadius: 26,
+    borderCurve: 'continuous',
     borderWidth: 1,
     padding: 20,
     gap: 16,
@@ -627,8 +630,10 @@ const styles = StyleSheet.create({
   },
   scheduleSheet: {
     maxHeight: '82%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    borderCurve: 'continuous',
+    borderTopWidth: 1,
     overflow: 'hidden',
   },
   scheduleHeader: {

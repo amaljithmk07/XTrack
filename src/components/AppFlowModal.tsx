@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useExpenses } from '../context/ExpenseContext';
+import { SheetHandle } from './SheetHandle';
 
 interface AppFlowModalProps {
   visible: boolean;
@@ -79,9 +80,10 @@ export const AppFlowModal: React.FC<AppFlowModalProps> = ({
         <View
           style={[
             styles.sheet,
-            { backgroundColor: theme.surface, borderColor: theme.borderGold },
+            { backgroundColor: theme.surface, borderColor: theme.glassBorder },
           ]}
         >
+          <SheetHandle theme={theme} />
           <View style={[styles.header, { borderBottomColor: theme.border }]}>
             <View style={styles.headerTitleWrap}>
               <MaterialCommunityIcons
@@ -189,8 +191,9 @@ const styles = StyleSheet.create({
   },
   sheet: {
     maxHeight: '88%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    borderCurve: 'continuous',
     borderTopWidth: 1,
     overflow: 'hidden',
   },

@@ -23,6 +23,12 @@ export interface ThemeColors {
   heroBorder: string;
   heroText: string;
   heroSubtle: string;
+  glassBg: string;
+  glassHeaderBg: string;
+  glassBorder: string;
+  glassTopHighlight: string;
+  glassActivePill: string;
+  glassActiveBorder: string;
 }
 
 export const DARK_THEME: ThemeColors = {
@@ -50,6 +56,12 @@ export const DARK_THEME: ThemeColors = {
   heroBorder: '#5A461B',
   heroText: '#FBF7EC',
   heroSubtle: '#E5C76B',
+  glassBg: 'rgba(18, 17, 22, 0.68)',
+  glassHeaderBg: 'rgba(10, 10, 14, 0.74)',
+  glassBorder: 'rgba(242, 210, 114, 0.24)',
+  glassTopHighlight: 'rgba(255, 255, 255, 0.22)',
+  glassActivePill: 'rgba(212, 175, 55, 0.22)',
+  glassActiveBorder: 'rgba(242, 210, 114, 0.48)',
 };
 
 export const LIGHT_THEME: ThemeColors = {
@@ -77,4 +89,10 @@ export const LIGHT_THEME: ThemeColors = {
   heroBorder: '#6B5420',
   heroText: '#FBF7EC',
   heroSubtle: '#E5C76B',
+  glassBg: 'rgba(255, 253, 248, 0.72)',
+  glassHeaderBg: 'rgba(250, 248, 243, 0.78)',
+  glassBorder: 'rgba(181, 137, 28, 0.28)',
+  glassTopHighlight: 'rgba(255, 255, 255, 0.85)',
+  glassActivePill: 'rgba(181, 137, 28, 0.16)',
+  glassActiveBorder: 'rgba(181, 137, 28, 0.45)',
 };

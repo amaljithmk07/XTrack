@@ -391,11 +391,12 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 16,
-    paddingBottom: 104,
+    paddingBottom: 116,
     gap: 16,
   },
   heroCard: {
-    borderRadius: 24,
+    borderRadius: 26,
+    borderCurve: 'continuous',
     borderWidth: 1,
     padding: 20,
     gap: 16,

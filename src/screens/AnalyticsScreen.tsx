@@ -344,11 +344,12 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 16,
-    paddingBottom: 104,
+    paddingBottom: 116,
     gap: 16,
   },
   card: {
-    borderRadius: 20,
+    borderRadius: 22,
+    borderCurve: 'continuous',
     borderWidth: 1,
     padding: 16,
     gap: 14,
