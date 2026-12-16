@@ -1,0 +1,108 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useExpenses } from '../context/ExpenseContext';
+import { formatMonthLabel, getCurrentMonthKey, shiftMonthKey } from '../utils/format';
+
+export const MonthSelector: React.FC = () => {
+  const { selectedMonth, setSelectedMonth, theme } = useExpenses();
+  const currentMonth = getCurrentMonthKey();
+  const isCurrent = selectedMonth === currentMonth;
+
+  return (
+    <View style={styles.container}>
+      <View
+        style={[
+          styles.pill,
+          { backgroundColor: theme.surface, borderColor: theme.border },
+        ]}
+      >
+        <Pressable
+          accessibilityLabel="Previous month"
+          onPress={() => setSelectedMonth(shiftMonthKey(selectedMonth, -1))}
+          style={({ pressed }) => [styles.arrowBtn, pressed && { opacity: 0.6 }]}
+        >
+          <MaterialCommunityIcons name="chevron-left" size={20} color={theme.primaryBright} />
+        </Pressable>
+
+        <Pressable
+          onPress={() => setSelectedMonth(currentMonth)}
+          style={styles.labelWrap}
+        >
+          <MaterialCommunityIcons name="calendar-month-outline" size={16} color={theme.primary} />
+          <Text style={[styles.label, { color: theme.textPrimary }]}>
+            {formatMonthLabel(selectedMonth, true)}
+          </Text>
+        </Pressable>
+
+        <Pressable
+          accessibilityLabel="Next month"
+          onPress={() => setSelectedMonth(shiftMonthKey(selectedMonth, 1))}
+          style={({ pressed }) => [styles.arrowBtn, pressed && { opacity: 0.6 }]}
+        >
+          <MaterialCommunityIcons name="chevron-right" size={20} color={theme.primaryBright} />
+        </Pressable>
+      </View>
+
+      {!isCurrent && (
+        <Pressable
+          onPress={() => setSelectedMonth(currentMonth)}
+          style={[
+            styles.todayChip,
+            { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
+          ]}
+        >
+          <Text style={[styles.todayText, { color: theme.primaryBright }]}>Today</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  pill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+  },
+  arrowBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  labelWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  label: {
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  todayChip: {
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  todayText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+});
