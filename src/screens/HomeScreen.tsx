@@ -14,12 +14,16 @@ import { formatCurrency } from '../utils/format';
 
 interface HomeScreenProps {
   onOpenAdd: () => void;
+  onOpenAddSalary: () => void;
+  onOpenGuide: () => void;
   onEditTransaction: (tx: Transaction) => void;
-  onNavigateTab: (tab: 'transactions' | 'analytics') => void;
+  onNavigateTab: (tab: 'transactions' | 'analytics' | 'emis' | 'settings') => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenAdd,
+  onOpenAddSalary,
+  onOpenGuide,
   onEditTransaction,
   onNavigateTab,
 }) => {
@@ -58,6 +62,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     () => new Map(data.categories.map((c) => [c.id, c])),
     [data.categories]
   );
+
+  const hasIncome = data.transactions.some((t) => t.type === 'income');
+  const hasExpense = data.transactions.some((t) => t.type === 'expense');
+  const hasEmiOrLock = data.emis.length > 0 || data.settings.lockEnabled;
+  const showQuickStart = !hasIncome || !hasExpense;
 
   const overallBudget = data.settings.overallMonthlyBudget;
   const budgetRatio = overallBudget > 0 ? summary.expense / overallBudget : 0;
@@ -171,6 +180,112 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         )}
       </View>
 
+      {/* Guided Getting Started Flow (shown until salary & first expense are logged) */}
+      {showQuickStart && (
+        <View
+          style={[
+            styles.flowCard,
+            { backgroundColor: theme.surface, borderColor: theme.borderGold },
+          ]}
+        >
+          <View style={styles.flowHeader}>
+            <View style={styles.flowTitleRow}>
+              <MaterialCommunityIcons name="compass-outline" size={18} color={theme.primaryBright} />
+              <Text style={[styles.flowTitle, { color: theme.textPrimary }]}>
+                Getting Started Flow
+              </Text>
+            </View>
+            <Pressable onPress={onOpenGuide}>
+              <Text style={[styles.flowLink, { color: theme.primaryBright }]}>
+                Full Guide
+              </Text>
+            </Pressable>
+          </View>
+
+          <Pressable
+            onPress={onOpenAddSalary}
+            style={[
+              styles.flowStep,
+              {
+                backgroundColor: theme.background,
+                borderColor: hasIncome ? theme.income : theme.borderGold,
+              },
+            ]}
+          >
+            <MaterialCommunityIcons
+              name={hasIncome ? 'check-circle' : 'briefcase-outline'}
+              size={20}
+              color={hasIncome ? theme.income : theme.primaryBright}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.flowStepTitle, { color: theme.textPrimary }]}>
+                1. Add Monthly Salary
+              </Text>
+              <Text style={[styles.flowStepSub, { color: theme.textMuted }]}>
+                {hasIncome ? 'Salary logged — daily limit unlocked' : 'Sets your safe daily spend & 50/30/20 baseline'}
+              </Text>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={18} color={theme.textMuted} />
+          </Pressable>
+
+          <Pressable
+            onPress={onOpenAdd}
+            style={[
+              styles.flowStep,
+              {
+                backgroundColor: theme.background,
+                borderColor: hasExpense ? theme.income : theme.border,
+              },
+            ]}
+          >
+            <MaterialCommunityIcons
+              name={hasExpense ? 'check-circle' : 'cash-multiple'}
+              size={20}
+              color={hasExpense ? theme.income : theme.primary}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.flowStepTitle, { color: theme.textPrimary }]}>
+                2. Log Daily Expenses
+              </Text>
+              <Text style={[styles.flowStepSub, { color: theme.textMuted }]}>
+                {hasExpense ? 'Expense logged' : 'Track food, bills, shopping, or rent'}
+              </Text>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={18} color={theme.textMuted} />
+          </Pressable>
+
+          <View style={styles.flowSplitBtns}>
+            <Pressable
+              onPress={() => onNavigateTab('emis')}
+              style={[
+                styles.miniFlowBtn,
+                { backgroundColor: theme.background, borderColor: theme.border },
+              ]}
+            >
+              <MaterialCommunityIcons name="calendar-clock" size={16} color={theme.primaryBright} />
+              <Text style={[styles.miniFlowText, { color: theme.textPrimary }]}>
+                Track EMIs
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => onNavigateTab('settings')}
+              style={[
+                styles.miniFlowBtn,
+                {
+                  backgroundColor: theme.background,
+                  borderColor: hasEmiOrLock ? theme.income : theme.border,
+                },
+              ]}
+            >
+              <MaterialCommunityIcons name="shield-lock" size={16} color={theme.primaryBright} />
+              <Text style={[styles.miniFlowText, { color: theme.textPrimary }]}>
+                Lock Vault
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+
       {/* Personalized Salary & Spend Advice */}
       <View style={styles.section}>
         <SalaryCoachCard analysis={salaryAnalysis} compact />
@@ -208,17 +323,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             onPress={onOpenAdd}
             style={[
               styles.emptyCard,
-              { backgroundColor: theme.surface, borderColor: theme.borderGold },
+              { backgroundColor: theme.surface, borderColor: theme.border },
             ]}
           >
             <View style={[styles.emptyIconCircle, { backgroundColor: theme.primarySoft }]}>
-              <MaterialCommunityIcons name="plus" size={26} color={theme.primaryBright} />
+              <MaterialCommunityIcons name="plus" size={24} color={theme.primaryBright} />
             </View>
             <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>
-              Start Your Vault
+              No entries for this month yet
             </Text>
             <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-              Tap + to log your monthly salary and daily expenses.
+              Your latest income and expense entries will appear here.
             </Text>
           </Pressable>
         ) : (
@@ -375,6 +490,66 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 4,
   },
+  flowCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 16,
+    gap: 10,
+  },
+  flowHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 2,
+  },
+  flowTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  flowTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  flowLink: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  flowStep: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  flowStepTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  flowStepSub: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  flowSplitBtns: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 2,
+  },
+  miniFlowBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  miniFlowText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
   section: {
     gap: 10,
   },
@@ -407,21 +582,21 @@ const styles = StyleSheet.create({
   emptyCard: {
     borderRadius: 18,
     borderWidth: 1,
-    padding: 26,
+    padding: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 6,
   },
   emptyIconCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   emptyTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
   },
   emptyText: {

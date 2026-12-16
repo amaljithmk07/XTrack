@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddTransactionModal } from './src/components/AddTransactionModal';
+import { AppFlowModal } from './src/components/AppFlowModal';
 import { VaultLockScreen } from './src/components/VaultLockScreen';
 import { ExpenseProvider, useExpenses } from './src/context/ExpenseContext';
 import { AnalyticsScreen } from './src/screens/AnalyticsScreen';
@@ -19,21 +20,52 @@ import { EmiScreen } from './src/screens/EmiScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { TransactionsScreen } from './src/screens/TransactionsScreen';
-import { Transaction } from './src/types/expense';
+import { Transaction, TransactionType } from './src/types/expense';
 
 type TabKey = 'home' | 'transactions' | 'emis' | 'analytics' | 'settings';
 
 const TAB_ITEMS: {
   key: TabKey;
   label: string;
+  subtitle: string;
   icon: keyof typeof MaterialCommunityIcons.glyphMap;
   activeIcon: keyof typeof MaterialCommunityIcons.glyphMap;
 }[] = [
-  { key: 'home', label: 'Home', icon: 'view-dashboard-outline', activeIcon: 'view-dashboard' },
-  { key: 'transactions', label: 'Activity', icon: 'swap-horizontal', activeIcon: 'swap-horizontal' },
-  { key: 'emis', label: 'EMIs', icon: 'calendar-clock-outline', activeIcon: 'calendar-clock' },
-  { key: 'analytics', label: 'Insights', icon: 'chart-arc', activeIcon: 'chart-arc' },
-  { key: 'settings', label: 'Settings', icon: 'cog-outline', activeIcon: 'cog' },
+  {
+    key: 'home',
+    label: 'Home',
+    subtitle: 'Balance & Salary Coach',
+    icon: 'view-dashboard-outline',
+    activeIcon: 'view-dashboard',
+  },
+  {
+    key: 'transactions',
+    label: 'Activity',
+    subtitle: 'Search & Filter Ledger',
+    icon: 'swap-horizontal',
+    activeIcon: 'swap-horizontal',
+  },
+  {
+    key: 'emis',
+    label: 'EMIs',
+    subtitle: 'Loans & Interest Tracker',
+    icon: 'calendar-clock-outline',
+    activeIcon: 'calendar-clock',
+  },
+  {
+    key: 'analytics',
+    label: 'Insights',
+    subtitle: '50/30/20 & Category Limits',
+    icon: 'chart-arc',
+    activeIcon: 'chart-arc',
+  },
+  {
+    key: 'settings',
+    label: 'Settings',
+    subtitle: 'Privacy, Currency & Backup',
+    icon: 'cog-outline',
+    activeIcon: 'cog',
+  },
 ];
 
 const AppShell: React.FC = () => {
@@ -49,6 +81,9 @@ const AppShell: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [modalVisible, setModalVisible] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [presetType, setPresetType] = useState<TransactionType>('expense');
+  const [presetCategoryId, setPresetCategoryId] = useState<string | undefined>(undefined);
+  const [flowGuideVisible, setFlowGuideVisible] = useState(false);
 
   if (!isLoading && isLocked) {
     return (
@@ -79,8 +114,10 @@ const AppShell: React.FC = () => {
     );
   }
 
-  const openNewModal = () => {
+  const openNewModal = (type: TransactionType = 'expense', categoryId?: string) => {
     setEditingTx(null);
+    setPresetType(type);
+    setPresetCategoryId(categoryId);
     setModalVisible(true);
   };
 
@@ -122,12 +159,26 @@ const AppShell: React.FC = () => {
             <View>
               <Text style={[styles.appName, { color: theme.textPrimary }]}>XTrack</Text>
               <Text style={[styles.tabSubtitle, { color: theme.primary }]}>
-                {currentTabMeta.label}
+                {currentTabMeta.subtitle}
               </Text>
             </View>
           </View>
 
           <View style={styles.headerRight}>
+            <Pressable
+              accessibilityLabel="How XTrack works"
+              onPress={() => setFlowGuideVisible(true)}
+              style={[
+                styles.lockBtn,
+                { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
+              ]}
+            >
+              <MaterialCommunityIcons
+                name="help-circle-outline"
+                size={17}
+                color={theme.primaryBright}
+              />
+            </Pressable>
             {data.settings.lockEnabled && (
               <Pressable
                 accessibilityLabel="Lock vault"
@@ -170,16 +221,26 @@ const AppShell: React.FC = () => {
           <View style={styles.body}>
             {activeTab === 'home' && (
               <HomeScreen
-                onOpenAdd={openNewModal}
+                onOpenAdd={() => openNewModal('expense')}
+                onOpenAddSalary={() => openNewModal('income', 'inc-salary')}
+                onOpenGuide={() => setFlowGuideVisible(true)}
                 onEditTransaction={openEditModal}
                 onNavigateTab={(tab) => setActiveTab(tab)}
               />
             )}
             {activeTab === 'transactions' && (
-              <TransactionsScreen onEditTransaction={openEditModal} />
+              <TransactionsScreen
+                onOpenAdd={() => openNewModal('expense')}
+                onEditTransaction={openEditModal}
+              />
             )}
             {activeTab === 'emis' && <EmiScreen />}
-            {activeTab === 'analytics' && <AnalyticsScreen />}
+            {activeTab === 'analytics' && (
+              <AnalyticsScreen
+                onOpenAddSalary={() => openNewModal('income', 'inc-salary')}
+                onOpenAddExpense={() => openNewModal('expense')}
+              />
+            )}
             {activeTab === 'settings' && <SettingsScreen />}
           </View>
         )}
@@ -187,7 +248,7 @@ const AppShell: React.FC = () => {
         {/* Floating Quick-Add Button */}
         <Pressable
           accessibilityLabel="Add transaction"
-          onPress={openNewModal}
+          onPress={() => openNewModal('expense')}
           style={({ pressed }) => [
             styles.fab,
             {
@@ -253,7 +314,17 @@ const AppShell: React.FC = () => {
       <AddTransactionModal
         visible={modalVisible}
         editingTransaction={editingTx}
+        initialType={presetType}
+        initialCategoryId={presetCategoryId}
         onClose={() => setModalVisible(false)}
+      />
+
+      <AppFlowModal
+        visible={flowGuideVisible}
+        onClose={() => setFlowGuideVisible(false)}
+        onQuickAddSalary={() => openNewModal('income', 'inc-salary')}
+        onQuickAddExpense={() => openNewModal('expense')}
+        onNavigateTab={(tab) => setActiveTab(tab)}
       />
     </View>
   );
@@ -313,7 +384,7 @@ const styles = StyleSheet.create({
   tabSubtitle: {
     fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
   },
   vaultBadge: {
     flexDirection: 'row',

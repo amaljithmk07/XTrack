@@ -24,6 +24,8 @@ import { addDaysISO, isValidDateISO, toDateISO } from '../utils/format';
 interface AddTransactionModalProps {
   visible: boolean;
   editingTransaction: Transaction | null;
+  initialType?: TransactionType;
+  initialCategoryId?: string;
   onClose: () => void;
 }
 
@@ -36,6 +38,8 @@ const RECURRENCE_OPTIONS: { id: RecurrenceFrequency; label: string }[] = [
 export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   visible,
   editingTransaction,
+  initialType = 'expense',
+  initialCategoryId,
   onClose,
 }) => {
   const {
@@ -78,17 +82,19 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         Boolean(editingTransaction.note) || editingTransaction.recurrence !== 'none'
       );
     } else {
-      setType('expense');
+      const nextType = initialType;
+      const fallbackCat = nextType === 'income' ? 'inc-salary' : 'exp-food';
+      setType(nextType);
       setAmountText('');
       setTitle('');
       setNote('');
-      setCategoryId('exp-food');
+      setCategoryId(initialCategoryId ?? fallbackCat);
       setDateISO(toDateISO(new Date()));
-      setPaymentMethod('card');
+      setPaymentMethod('upi');
       setRecurrence('none');
       setShowMoreOptions(false);
     }
-  }, [visible, editingTransaction]);
+  }, [visible, editingTransaction, initialType, initialCategoryId]);
 
   const handleTypeSwitch = (nextType: TransactionType) => {
     setType(nextType);

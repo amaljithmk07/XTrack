@@ -18,10 +18,12 @@ import { filterTransactions, groupTransactionsByDate } from '../utils/finance';
 import { formatCurrency, formatDateHeading } from '../utils/format';
 
 interface TransactionsScreenProps {
+  onOpenAdd: () => void;
   onEditTransaction: (tx: Transaction) => void;
 }
 
 export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
+  onOpenAdd,
   onEditTransaction,
 }) => {
   const { data, selectedMonth, theme, deleteTransaction } = useExpenses();
@@ -260,11 +262,20 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
           >
             <MaterialCommunityIcons name="receipt-text-outline" size={34} color={theme.primary} />
             <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>
-              No transactions yet
+              No transactions in this view
             </Text>
             <Text style={[styles.emptySub, { color: theme.textMuted }]}>
-              Tap + to record your salary, expenses, or EMI payments.
+              Every salary, expense, or EMI payment you record appears here grouped by day.
             </Text>
+            <Pressable
+              onPress={onOpenAdd}
+              style={[styles.emptyCta, { backgroundColor: theme.primary }]}
+            >
+              <MaterialCommunityIcons name="plus" size={16} color={theme.primaryTextOnGold} />
+              <Text style={[styles.emptyCtaText, { color: theme.primaryTextOnGold }]}>
+                Add Entry
+              </Text>
+            </Pressable>
           </View>
         }
       />
@@ -379,5 +390,18 @@ const styles = StyleSheet.create({
   emptySub: {
     fontSize: 13,
     textAlign: 'center',
+  },
+  emptyCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 12,
+    marginTop: 6,
+  },
+  emptyCtaText: {
+    fontSize: 13,
+    fontWeight: '800',
   },
 });

@@ -25,7 +25,15 @@ import {
   calculateMonthlySummary,
 } from '../utils/finance';
 
-export const AnalyticsScreen: React.FC = () => {
+interface AnalyticsScreenProps {
+  onOpenAddSalary: () => void;
+  onOpenAddExpense: () => void;
+}
+
+export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
+  onOpenAddSalary,
+  onOpenAddExpense,
+}) => {
   const {
     data,
     selectedMonth,
@@ -162,8 +170,16 @@ export const AnalyticsScreen: React.FC = () => {
           <View style={styles.emptyChart}>
             <MaterialCommunityIcons name="chart-donut" size={34} color={theme.primary} />
             <Text style={[styles.emptyText, { color: theme.textMuted }]}>
-              No {chartType} entries in this month.
+              Add {chartType === 'expense' ? 'expenses' : 'salary or income'} to unlock your category chart.
             </Text>
+            <Pressable
+              onPress={chartType === 'expense' ? onOpenAddExpense : onOpenAddSalary}
+              style={[styles.emptyActionBtn, { backgroundColor: theme.primarySoft, borderColor: theme.borderGold }]}
+            >
+              <Text style={[styles.emptyActionText, { color: theme.primaryBright }]}>
+                {chartType === 'expense' ? '+ Add Expense' : '+ Add Salary'}
+              </Text>
+            </Pressable>
           </View>
         ) : (
           <DonutChart
@@ -374,6 +390,17 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 13,
     textAlign: 'center',
+  },
+  emptyActionBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginTop: 4,
+  },
+  emptyActionText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   budgetSection: {
     gap: 10,
