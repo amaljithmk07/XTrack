@@ -24,7 +24,19 @@ interface AddEmiModalProps {
   onClose: () => void;
 }
 
-const TENURE_PRESETS = [6, 12, 24, 36, 48, 60];
+const MONTH_PRESETS = [6, 12, 24, 36, 60, 120, 180, 240];
+const YEAR_PRESETS = [1, 3, 5, 10, 15, 20, 25, 30];
+
+type TenureUnit = 'months' | 'years';
+
+function formatTenureConversion(months: number): string {
+  if (!Number.isFinite(months) || months <= 0) return '';
+  const yrs = Math.floor(months / 12);
+  const rem = months % 12;
+  if (yrs === 0) return `${months} month${months === 1 ? '' : 's'}`;
+  if (rem === 0) return `${yrs} year${yrs === 1 ? '' : 's'} (${months} months)`;
+  return `${yrs}y ${rem}m (${months} months)`;
+}
 
 export const AddEmiModal: React.FC<AddEmiModalProps> = ({
   visible,
@@ -37,6 +49,7 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
   const [lender, setLender] = useState('');
   const [principalText, setPrincipalText] = useState('');
   const [rateText, setRateText] = useState('9.5');
+  const [tenureUnit, setTenureUnit] = useState<TenureUnit>('months');
   const [tenureText, setTenureText] = useState('12');
   const [paidText, setPaidText] = useState('0');
   const [dueDayText, setDueDayText] = useState('5');
@@ -50,7 +63,13 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
       setLender(editingEmi.lender ?? '');
       setPrincipalText(String(editingEmi.principal));
       setRateText(String(editingEmi.annualInterestRate));
-      setTenureText(String(editingEmi.tenureMonths));
+      if (editingEmi.tenureMonths >= 24 && editingEmi.tenureMonths % 12 === 0) {
+        setTenureUnit('years');
+        setTenureText(String(editingEmi.tenureMonths / 12));
+      } else {
+        setTenureUnit('months');
+        setTenureText(String(editingEmi.tenureMonths));
+      }
       setPaidText(String(editingEmi.paidInstallments));
       setDueDayText(String(editingEmi.dueDayOfMonth));
     } else {
@@ -58,16 +77,37 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
       setLender('');
       setPrincipalText('');
       setRateText('9.5');
+      setTenureUnit('months');
       setTenureText('12');
       setPaidText('0');
       setDueDayText('5');
     }
   }, [visible, editingEmi]);
 
+  const resolvedTenureMonths = useMemo(() => {
+    const raw = Number.parseFloat(tenureText.replace(/[^0-9.]/g, ''));
+    if (!Number.isFinite(raw) || raw <= 0) return 0;
+    return tenureUnit === 'years' ? Math.round(raw * 12) : Math.round(raw);
+  }, [tenureText, tenureUnit]);
+
+  const handleSwitchTenureUnit = (nextUnit: TenureUnit) => {
+    if (nextUnit === tenureUnit) return;
+    const raw = Number.parseFloat(tenureText.replace(/[^0-9.]/g, ''));
+    if (Number.isFinite(raw) && raw > 0) {
+      if (nextUnit === 'years') {
+        const yrs = Math.round((raw / 12) * 10) / 10;
+        setTenureText(String(yrs));
+      } else {
+        setTenureText(String(Math.round(raw * 12)));
+      }
+    }
+    setTenureUnit(nextUnit);
+  };
+
   const preview = useMemo(() => {
     const p = Number.parseFloat(principalText.replace(/[^0-9.]/g, '')) || 0;
     const r = Number.parseFloat(rateText.replace(/[^0-9.]/g, '')) || 0;
-    const n = Number.parseInt(tenureText.replace(/[^0-9]/g, ''), 10) || 0;
+    const n = resolvedTenureMonths;
     const paid = Number.parseInt(paidText.replace(/[^0-9]/g, ''), 10) || 0;
     if (p <= 0 || n <= 0) return null;
     return calculateEmiSummary({
@@ -75,13 +115,13 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
       name: 'Preview',
       principal: p,
       annualInterestRate: Math.max(0, r),
-      tenureMonths: Math.min(360, n),
+      tenureMonths: Math.min(480, n),
       paidInstallments: Math.min(paid, n),
       startDateISO: toDateISO(new Date()),
       dueDayOfMonth: 5,
       createdAt: '',
     });
-  }, [principalText, rateText, tenureText, paidText]);
+  }, [principalText, rateText, resolvedTenureMonths, paidText]);
 
   const handleSave = () => {
     const trimmedName = name.trim();
@@ -102,9 +142,9 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
       return;
     }
 
-    const tenure = Number.parseInt(tenureText.replace(/[^0-9]/g, ''), 10);
-    if (!Number.isFinite(tenure) || tenure <= 0 || tenure > 360) {
-      setError('Tenure must be between 1 and 360 months.');
+    const tenure = resolvedTenureMonths;
+    if (!Number.isFinite(tenure) || tenure <= 0 || tenure > 480) {
+      setError('Tenure must be between 1 month and 40 years (480 months).');
       return;
     }
 
@@ -234,16 +274,48 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
             </View>
 
             <View style={styles.fieldGroup}>
-              <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>
-                Tenure (Months)
-              </Text>
+              <View style={styles.tenureHeaderRow}>
+                <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>
+                  Loan Tenure ({tenureUnit === 'years' ? 'Years' : 'Months'})
+                </Text>
+                <View
+                  style={[
+                    styles.unitToggle,
+                    { backgroundColor: theme.background, borderColor: theme.border },
+                  ]}
+                >
+                  {(['years', 'months'] as TenureUnit[]).map((unit) => {
+                    const active = tenureUnit === unit;
+                    return (
+                      <Pressable
+                        key={unit}
+                        onPress={() => handleSwitchTenureUnit(unit)}
+                        style={[
+                          styles.unitBtn,
+                          active && { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.unitBtnText,
+                            { color: active ? theme.primaryBright : theme.textMuted },
+                          ]}
+                        >
+                          {unit === 'years' ? 'Years' : 'Months'}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
               <View style={styles.presetRow}>
-                {TENURE_PRESETS.map((m) => {
-                  const active = tenureText === String(m);
+                {(tenureUnit === 'years' ? YEAR_PRESETS : MONTH_PRESETS).map((val) => {
+                  const active = tenureText === String(val);
                   return (
                     <Pressable
-                      key={m}
-                      onPress={() => setTenureText(String(m))}
+                      key={val}
+                      onPress={() => setTenureText(String(val))}
                       style={[
                         styles.presetChip,
                         {
@@ -255,26 +327,37 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
                       <Text
                         style={[
                           styles.presetText,
-                          { color: active ? theme.primary : theme.textSecondary },
+                          { color: active ? theme.primaryBright : theme.textSecondary },
                         ]}
                       >
-                        {m}m
+                        {tenureUnit === 'years' ? `${val}y` : `${val}m`}
                       </Text>
                     </Pressable>
                   );
                 })}
               </View>
+
               <TextInput
                 value={tenureText}
                 onChangeText={setTenureText}
-                placeholder="Custom months (e.g., 24)"
+                placeholder={
+                  tenureUnit === 'years'
+                    ? 'Enter years (e.g., 19)'
+                    : 'Enter months (e.g., 228)'
+                }
                 placeholderTextColor={theme.textMuted}
-                keyboardType="number-pad"
+                keyboardType={tenureUnit === 'years' ? 'decimal-pad' : 'number-pad'}
                 style={[
                   styles.input,
                   { backgroundColor: theme.background, borderColor: theme.border, color: theme.textPrimary },
                 ]}
               />
+
+              {resolvedTenureMonths > 0 && (
+                <Text style={[styles.tenureHint, { color: theme.primaryBright }]}>
+                  = {formatTenureConversion(resolvedTenureMonths)}
+                </Text>
+              )}
             </View>
 
             <View style={styles.twoCol}>
@@ -422,6 +505,34 @@ const styles = StyleSheet.create({
   },
   fieldGroup: {
     gap: 6,
+  },
+  tenureHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  unitToggle: {
+    flexDirection: 'row',
+    borderRadius: 10,
+    borderWidth: 1,
+    padding: 2,
+    gap: 2,
+  },
+  unitBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  unitBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  tenureHint: {
+    fontSize: 11.5,
+    fontWeight: '600',
   },
   fieldLabel: {
     fontSize: 13,

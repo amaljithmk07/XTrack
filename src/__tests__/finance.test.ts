@@ -527,4 +527,26 @@ describe('smart EMI payoff simulator & strategy', () => {
     expect(zeroOnly.allZeroCost).toBe(true);
     expect(zeroOnly.moves.some((m) => m.id === 'smart-zero-cost')).toBe(true);
   });
+
+  test('supports long 19-year (228-month) home loan amortization and prepayments', () => {
+    const homeLoan: EmiLoan = {
+      id: 'home-19y',
+      name: 'Home Loan 19Y',
+      principal: 4000000,
+      annualInterestRate: 8.75,
+      tenureMonths: 228,
+      paidInstallments: 0,
+      startDateISO: '2026-12-05',
+      dueDayOfMonth: 5,
+      createdAt: '2026-12-05T09:00:00.000Z',
+    };
+
+    const schedule = generateAmortizationSchedule(homeLoan);
+    expect(schedule).toHaveLength(228);
+    expect(schedule[227].remainingBalance).toBe(0);
+
+    const sim = simulateSmartEmiPayoff(homeLoan, 4000, 0);
+    expect(sim.monthsSaved).toBeGreaterThan(24);
+    expect(sim.interestSaved).toBeGreaterThan(500000);
+  });
 });

@@ -258,6 +258,9 @@ export const EmiScreen: React.FC = () => {
                   <View style={styles.emiMetaRow}>
                     <Text style={[styles.metaText, { color: theme.textSecondary }]}>
                       {emi.paidInstallments} / {emi.tenureMonths} paid
+                      {emi.tenureMonths >= 24
+                        ? ` (${(emi.tenureMonths / 12).toFixed(emi.tenureMonths % 12 === 0 ? 0 : 1)}y)`
+                        : ''}
                     </Text>
                     <Text style={[styles.metaText, { color: theme.textMuted }]}>
                       {summary.isCompleted
