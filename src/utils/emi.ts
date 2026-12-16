@@ -1,5 +1,5 @@
-import { CurrencyCode, EmiLoan } from '../types/expense';
-import { addMonthsISO, formatCurrency } from './format';
+import { CurrencyCode, EmiLoan, LatePenaltyType } from '../types/expense';
+import { addMonthsISO, formatCurrency, isValidDateISO, parseDateISO, toDateISO } from './format';
 
 export interface EmiInstallment {
   monthIndex: number;
@@ -20,7 +20,24 @@ export interface EmiSummary {
   remainingInterest: number;
   progressRatio: number;
   nextDueDateISO: string | null;
+  daysUntilDue: number | null;
+  overdueDays: number;
+  isOverdue: boolean;
+  inGracePeriod: boolean;
+  configuredPenaltyAmount: number;
+  estimatedLatePenalty: number;
+  totalDueWithPenalty: number;
   isCompleted: boolean;
+}
+
+export interface NextDueSummary {
+  emiId: string;
+  name: string;
+  dueDateISO: string;
+  amount: number;
+  totalWithPenalty: number;
+  isOverdue: boolean;
+  daysUntilDue: number;
 }
 
 export interface AggregateEmiStats {
@@ -30,6 +47,9 @@ export interface AggregateEmiStats {
   totalRemainingPrincipal: number;
   totalRemainingInterest: number;
   weightedAverageRate: number;
+  overdueCount: number;
+  totalLatePenalty: number;
+  nextUpcomingDue: NextDueSummary | null;
 }
 
 export function calculateMonthlyEmi(
@@ -55,12 +75,48 @@ function computeDueDateForStep(startDateISO: string, dueDay: number, monthOffset
   return `${y}-${String(m).padStart(2, '0')}-${String(clamped).padStart(2, '0')}`;
 }
 
+/**
+ * Returns the nearest upcoming due date (YYYY-MM-DD) for a given day of month (1-28).
+ */
+export function computeUpcomingDueDate(dueDayOfMonth: number, today = new Date()): string {
+  const clampedDay = Math.min(Math.max(1, Math.round(dueDayOfMonth) || 5), 28);
+  const todayISO = toDateISO(today);
+  const offset = today.getDate() <= clampedDay ? 0 : 1;
+  return computeDueDateForStep(todayISO, clampedDay, offset);
+}
+
+/**
+ * Advances an EMI's next due date forward by one billing month.
+ */
+export function advanceEmiDueDate(currentDueISO: string, dueDayOfMonth: number): string {
+  return computeDueDateForStep(currentDueISO, dueDayOfMonth, 1);
+}
+
+/**
+ * Calculates the penalty charge for a single late EMI based on flat or percentage settings.
+ */
+export function computeLatePenaltyAmount(
+  monthlyEmi: number,
+  latePenaltyType: LatePenaltyType = 'flat',
+  latePenaltyValue = 0
+): number {
+  if (!Number.isFinite(latePenaltyValue) || latePenaltyValue <= 0 || monthlyEmi <= 0) {
+    return 0;
+  }
+  if (latePenaltyType === 'percent') {
+    return Math.round(((monthlyEmi * latePenaltyValue) / 100) * 100) / 100;
+  }
+  return Math.round(latePenaltyValue * 100) / 100;
+}
+
 export function generateAmortizationSchedule(emi: EmiLoan): EmiInstallment[] {
-  const { principal, annualInterestRate, tenureMonths, startDateISO, dueDayOfMonth } = emi;
+  const { principal, annualInterestRate, tenureMonths, startDateISO, dueDayOfMonth, paidInstallments, nextDueDateISO } = emi;
   if (principal <= 0 || tenureMonths <= 0) return [];
 
   const monthlyRate = annualInterestRate > 0 ? annualInterestRate / 12 / 100 : 0;
   const baseEmi = calculateMonthlyEmi(principal, annualInterestRate, tenureMonths);
+  const paid = Math.min(Math.max(0, paidInstallments), tenureMonths);
+  const hasExplicitNextDue = Boolean(nextDueDateISO && isValidDateISO(nextDueDateISO));
 
   const schedule: EmiInstallment[] = [];
   let balance = principal;
@@ -76,9 +132,14 @@ export function generateAmortizationSchedule(emi: EmiLoan): EmiInstallment[] {
     const installmentAmount = Math.round((principalPart + interest) * 100) / 100;
     balance = Math.max(0, Math.round((balance - principalPart) * 100) / 100);
 
+    const dueDateISO =
+      hasExplicitNextDue && i > paid && nextDueDateISO
+        ? computeDueDateForStep(nextDueDateISO, dueDayOfMonth, i - (paid + 1))
+        : computeDueDateForStep(startDateISO, dueDayOfMonth, i - 1);
+
     schedule.push({
       monthIndex: i,
-      dueDateISO: computeDueDateForStep(startDateISO, dueDayOfMonth, i - 1),
+      dueDateISO,
       emiAmount: installmentAmount,
       principalComponent: principalPart,
       interestComponent: interest,
@@ -89,7 +150,7 @@ export function generateAmortizationSchedule(emi: EmiLoan): EmiInstallment[] {
   return schedule;
 }
 
-export function calculateEmiSummary(emi: EmiLoan): EmiSummary {
+export function calculateEmiSummary(emi: EmiLoan, today = new Date()): EmiSummary {
   const schedule = generateAmortizationSchedule(emi);
   const paid = Math.min(Math.max(0, emi.paidInstallments), emi.tenureMonths);
 
@@ -108,7 +169,31 @@ export function calculateEmiSummary(emi: EmiLoan): EmiSummary {
 
   const remainingInstallments = Math.max(0, emi.tenureMonths - paid);
   const isCompleted = remainingInstallments === 0;
-  const nextDueDateISO = isCompleted ? null : remainingRows[0]?.dueDateISO ?? null;
+  const nextDueDateISO = isCompleted
+    ? null
+    : emi.nextDueDateISO && isValidDateISO(emi.nextDueDateISO)
+    ? emi.nextDueDateISO
+    : remainingRows[0]?.dueDateISO ?? null;
+
+  let daysUntilDue: number | null = null;
+  if (nextDueDateISO && isValidDateISO(nextDueDateISO)) {
+    const dueDt = parseDateISO(nextDueDateISO);
+    const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    daysUntilDue = Math.round((dueDt.getTime() - todayMidnight.getTime()) / 86400000);
+  }
+
+  const overdueDays = daysUntilDue !== null && daysUntilDue < 0 ? -daysUntilDue : 0;
+  const isOverdue = overdueDays > 0;
+  const graceDays = Math.max(0, emi.graceDays ?? 0);
+  const inGracePeriod = isOverdue && overdueDays <= graceDays;
+  const configuredPenaltyAmount = computeLatePenaltyAmount(
+    monthlyEmi,
+    emi.latePenaltyType ?? 'flat',
+    emi.latePenaltyValue ?? 0
+  );
+  const estimatedLatePenalty =
+    isOverdue && overdueDays > graceDays ? configuredPenaltyAmount : 0;
+  const totalDueWithPenalty = Math.round((monthlyEmi + estimatedLatePenalty) * 100) / 100;
 
   return {
     monthlyEmi,
@@ -120,20 +205,33 @@ export function calculateEmiSummary(emi: EmiLoan): EmiSummary {
     remainingInterest,
     progressRatio: emi.tenureMonths > 0 ? paid / emi.tenureMonths : 1,
     nextDueDateISO,
+    daysUntilDue,
+    overdueDays,
+    isOverdue,
+    inGracePeriod,
+    configuredPenaltyAmount,
+    estimatedLatePenalty,
+    totalDueWithPenalty,
     isCompleted,
   };
 }
 
-export function calculateAggregateEmiStats(emis: EmiLoan[]): AggregateEmiStats {
+export function calculateAggregateEmiStats(
+  emis: EmiLoan[],
+  today = new Date()
+): AggregateEmiStats {
   let activeCount = 0;
   let completedCount = 0;
   let totalMonthlyEmi = 0;
   let totalRemainingPrincipal = 0;
   let totalRemainingInterest = 0;
   let weightedRateNumerator = 0;
+  let overdueCount = 0;
+  let totalLatePenalty = 0;
+  let nextUpcomingDue: NextDueSummary | null = null;
 
   for (const emi of emis) {
-    const summary = calculateEmiSummary(emi);
+    const summary = calculateEmiSummary(emi, today);
     if (summary.isCompleted) {
       completedCount += 1;
       continue;
@@ -143,6 +241,26 @@ export function calculateAggregateEmiStats(emis: EmiLoan[]): AggregateEmiStats {
     totalRemainingPrincipal += summary.remainingBalance;
     totalRemainingInterest += summary.remainingInterest;
     weightedRateNumerator += summary.remainingBalance * emi.annualInterestRate;
+    if (summary.isOverdue) {
+      overdueCount += 1;
+      totalLatePenalty += summary.estimatedLatePenalty;
+    }
+    if (summary.nextDueDateISO && summary.daysUntilDue !== null) {
+      if (
+        !nextUpcomingDue ||
+        summary.nextDueDateISO < nextUpcomingDue.dueDateISO
+      ) {
+        nextUpcomingDue = {
+          emiId: emi.id,
+          name: emi.name,
+          dueDateISO: summary.nextDueDateISO,
+          amount: summary.monthlyEmi,
+          totalWithPenalty: summary.totalDueWithPenalty,
+          isOverdue: summary.isOverdue,
+          daysUntilDue: summary.daysUntilDue,
+        };
+      }
+    }
   }
 
   return {
@@ -155,6 +273,9 @@ export function calculateAggregateEmiStats(emis: EmiLoan[]): AggregateEmiStats {
       totalRemainingPrincipal > 0
         ? Math.round((weightedRateNumerator / totalRemainingPrincipal) * 100) / 100
         : 0,
+    overdueCount,
+    totalLatePenalty: Math.round(totalLatePenalty * 100) / 100,
+    nextUpcomingDue,
   };
 }
 
@@ -364,6 +485,31 @@ export function buildSmartEmiPlan(
   let recommendedExtraMonthly = 0;
   let targetInterestSaved = 0;
   let targetMonthsSaved = 0;
+
+  const overdueOrSoon = withSummary.find(
+    (x) =>
+      x.summary.isOverdue ||
+      (x.summary.daysUntilDue !== null &&
+        x.summary.daysUntilDue <= 3 &&
+        x.summary.configuredPenaltyAmount > 0)
+  );
+  if (overdueOrSoon) {
+    const { emi: urgentEmi, summary: urgentSum } = overdueOrSoon;
+    moves.push({
+      id: 'smart-avoid-penalty',
+      badge: urgentSum.isOverdue
+        ? `${urgentSum.overdueDays}d Overdue`
+        : `Due ${urgentSum.nextDueDateISO}`,
+      title: urgentSum.isOverdue
+        ? `Clear ${urgentEmi.name} EMI immediately`
+        : `Pay ${urgentEmi.name} before penalty hits`,
+      detail: urgentSum.estimatedLatePenalty > 0
+        ? `Past due date by ${urgentSum.overdueDays}d—total due is ${formatCurrency(urgentSum.totalDueWithPenalty, currency)} (incl. ${formatCurrency(urgentSum.estimatedLatePenalty, currency)} late penalty). Pay right away to prevent compounding charges.`
+        : `Due ${urgentSum.nextDueDateISO}. Paying on time avoids a ${formatCurrency(urgentSum.configuredPenaltyAmount, currency)} late fee and protects your credit score.`,
+      tone: 'amber',
+      icon: 'shield-check-outline',
+    });
+  }
 
   if (avalancheTarget) {
     const targetSum = calculateEmiSummary(avalancheTarget);

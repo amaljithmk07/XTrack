@@ -47,17 +47,22 @@ export const EmiScreen: React.FC = () => {
 
   const handlePayNext = (emi: EmiLoan) => {
     const sum = calculateEmiSummary(emi);
+    const hasPenalty = sum.estimatedLatePenalty > 0;
+    const message = hasPenalty
+      ? `Installment ${emi.paidInstallments + 1}/${emi.tenureMonths} for "${emi.name}" is ${sum.overdueDays} day(s) overdue.\n\nEMI ${formatCurrency(sum.monthlyEmi, currency)} + Late Penalty ${formatCurrency(sum.estimatedLatePenalty, currency)} = ${formatCurrency(sum.totalDueWithPenalty, currency)}. Log this payment now?`
+      : `Mark installment ${emi.paidInstallments + 1}/${emi.tenureMonths} for "${emi.name}" (${formatCurrency(sum.monthlyEmi, currency)}) as paid and log it in today's expenses?`;
+
     confirmAction(
-      'Mark EMI Paid',
-      `Mark installment ${emi.paidInstallments + 1}/${emi.tenureMonths} for "${emi.name}" (${formatCurrency(sum.monthlyEmi, currency)}) as paid and log it in today's expenses?`,
+      hasPenalty ? 'Pay Overdue EMI + Penalty' : 'Mark EMI Paid',
+      message,
       () => {
         payNextEmiInstallment(emi.id, true);
         notifyMessage(
           'EMI Logged',
-          `Recorded ${formatCurrency(sum.monthlyEmi, currency)} for ${emi.name}.`
+          `Recorded ${formatCurrency(sum.totalDueWithPenalty, currency)} for ${emi.name}.`
         );
       },
-      'Mark Paid'
+      hasPenalty ? 'Pay with Penalty' : 'Mark Paid'
     );
   };
 
@@ -123,6 +128,39 @@ export const EmiScreen: React.FC = () => {
               </Text>
             </View>
           </View>
+
+          {stats.nextUpcomingDue && (
+            <View
+              style={[
+                styles.heroDueStrip,
+                {
+                  backgroundColor:
+                    stats.overdueCount > 0
+                      ? theme.expenseSoft
+                      : 'rgba(223, 185, 76, 0.12)',
+                  borderColor:
+                    stats.overdueCount > 0 ? theme.expense : theme.borderGold,
+                },
+              ]}
+            >
+              <MaterialCommunityIcons
+                name={stats.overdueCount > 0 ? 'alert-circle-outline' : 'calendar-clock-outline'}
+                size={15}
+                color={stats.overdueCount > 0 ? theme.expense : theme.primaryBright}
+              />
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.heroDueText,
+                  { color: stats.overdueCount > 0 ? theme.expense : theme.heroText },
+                ]}
+              >
+                {stats.overdueCount > 0
+                  ? `${stats.overdueCount} Overdue · Next: ${stats.nextUpcomingDue.name} (${stats.nextUpcomingDue.dueDateISO})${stats.totalLatePenalty > 0 ? ` · +${formatCurrency(stats.totalLatePenalty, currency)} penalty` : ''}`
+                  : `Next EMI: ${stats.nextUpcomingDue.name} on ${stats.nextUpcomingDue.dueDateISO} (${formatCurrency(stats.nextUpcomingDue.amount, currency)})`}
+              </Text>
+            </View>
+          )}
         </MetallicCard>
 
         {/* Header Row */}
@@ -265,9 +303,74 @@ export const EmiScreen: React.FC = () => {
                     <Text style={[styles.metaText, { color: theme.textMuted }]}>
                       {summary.isCompleted
                         ? 'Completed'
-                        : `${formatCurrency(summary.remainingBalance, currency)} left · Due ${summary.nextDueDateISO}`}
+                        : `${formatCurrency(summary.remainingBalance, currency)} left`}
                     </Text>
                   </View>
+
+                  {!summary.isCompleted && summary.nextDueDateISO && (
+                    <View
+                      style={[
+                        styles.dueStatusPill,
+                        {
+                          backgroundColor: summary.isOverdue
+                            ? summary.inGracePeriod
+                              ? theme.warningSoft
+                              : theme.expenseSoft
+                            : theme.surfaceElevated,
+                          borderColor: summary.isOverdue
+                            ? summary.inGracePeriod
+                              ? theme.warning
+                              : theme.expense
+                            : theme.border,
+                        },
+                      ]}
+                    >
+                      <MaterialCommunityIcons
+                        name={
+                          summary.isOverdue
+                            ? 'alert-circle-outline'
+                            : 'calendar-check-outline'
+                        }
+                        size={14}
+                        color={
+                          summary.isOverdue
+                            ? summary.inGracePeriod
+                              ? theme.warning
+                              : theme.expense
+                            : theme.primaryBright
+                        }
+                      />
+                      <Text
+                        style={[
+                          styles.dueStatusText,
+                          {
+                            color: summary.isOverdue
+                              ? summary.inGracePeriod
+                                ? theme.warning
+                                : theme.expense
+                              : theme.textSecondary,
+                          },
+                        ]}
+                      >
+                        {summary.isOverdue
+                          ? summary.inGracePeriod
+                            ? `Grace Period (${summary.overdueDays}d past ${summary.nextDueDateISO})`
+                            : `Overdue ${summary.overdueDays}d (Due ${summary.nextDueDateISO})${
+                                summary.estimatedLatePenalty > 0
+                                  ? ` · +${formatCurrency(summary.estimatedLatePenalty, currency)} penalty`
+                                  : ''
+                              }`
+                          : summary.daysUntilDue === 0
+                          ? `Next EMI Due Today (${summary.nextDueDateISO})`
+                          : `Next EMI: ${summary.nextDueDateISO} (in ${summary.daysUntilDue}d)`}
+                      </Text>
+                      {!summary.isOverdue && summary.configuredPenaltyAmount > 0 && (
+                        <Text style={[styles.lateRuleHint, { color: theme.textMuted }]}>
+                          Late fee {formatCurrency(summary.configuredPenaltyAmount, currency)}
+                        </Text>
+                      )}
+                    </View>
+                  )}
 
                   <View style={[styles.actionRow, { borderTopColor: theme.border }]}>
                     <Pressable
@@ -283,11 +386,43 @@ export const EmiScreen: React.FC = () => {
                     {!summary.isCompleted && (
                       <Pressable
                         onPress={() => handlePayNext(emi)}
-                        style={[styles.payBtn, { backgroundColor: theme.primarySoft, borderColor: theme.borderGold }]}
+                        style={[
+                          styles.payBtn,
+                          {
+                            backgroundColor:
+                              summary.estimatedLatePenalty > 0
+                                ? theme.expenseSoft
+                                : theme.primarySoft,
+                            borderColor:
+                              summary.estimatedLatePenalty > 0
+                                ? theme.expense
+                                : theme.borderGold,
+                          },
+                        ]}
                       >
-                        <MaterialCommunityIcons name="check-circle-outline" size={15} color={theme.primaryBright} />
-                        <Text style={[styles.payBtnText, { color: theme.primaryBright }]}>
-                          Pay EMI #{emi.paidInstallments + 1}
+                        <MaterialCommunityIcons
+                          name="check-circle-outline"
+                          size={15}
+                          color={
+                            summary.estimatedLatePenalty > 0
+                              ? theme.expense
+                              : theme.primaryBright
+                          }
+                        />
+                        <Text
+                          style={[
+                            styles.payBtnText,
+                            {
+                              color:
+                                summary.estimatedLatePenalty > 0
+                                  ? theme.expense
+                                  : theme.primaryBright,
+                            },
+                          ]}
+                        >
+                          {summary.estimatedLatePenalty > 0
+                            ? `Pay #${emi.paidInstallments + 1} (${formatCurrency(summary.totalDueWithPenalty, currency)})`
+                            : `Pay EMI #${emi.paidInstallments + 1}`}
                         </Text>
                       </Pressable>
                     )}
@@ -579,6 +714,41 @@ const styles = StyleSheet.create({
   },
   metaText: {
     fontSize: 12,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  heroDueStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  heroDueText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  dueStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 11,
+    borderWidth: 1,
+  },
+  dueStatusText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  lateRuleHint: {
+    fontSize: 10.5,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },

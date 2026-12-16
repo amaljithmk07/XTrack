@@ -12,7 +12,7 @@ import {
   TransactionType,
 } from '../types/expense';
 import { parseCsvToTransactions } from '../utils/csv';
-import { calculateEmiSummary } from '../utils/emi';
+import { advanceEmiDueDate, calculateEmiSummary } from '../utils/emi';
 import { getCurrentMonthKey, toDateISO } from '../utils/format';
 import {
   authenticateWithBiometrics,
@@ -197,21 +197,32 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
         const summary = calculateEmiSummary(target);
         const nextPaid = target.paidInstallments + 1;
+        const nextDueAfterPay =
+          nextPaid < target.tenureMonths && summary.nextDueDateISO
+            ? advanceEmiDueDate(summary.nextDueDateISO, target.dueDayOfMonth)
+            : undefined;
         const updatedEmis = prev.emis.map((e) =>
-          e.id === id ? { ...e, paidInstallments: nextPaid } : e
+          e.id === id
+            ? { ...e, paidInstallments: nextPaid, nextDueDateISO: nextDueAfterPay }
+            : e
         );
 
         let updatedTransactions = prev.transactions;
-        if (alsoLogExpense && summary.monthlyEmi > 0) {
+        const paidTotal = summary.totalDueWithPenalty;
+        if (alsoLogExpense && paidTotal > 0) {
+          const baseNote = target.lender
+            ? `${target.lender} · ${target.annualInterestRate}% p.a.`
+            : `${target.annualInterestRate}% p.a.`;
           const emiTx: Transaction = {
             id: `tx_emi_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             type: 'expense',
-            amount: summary.monthlyEmi,
+            amount: paidTotal,
             categoryId: 'exp-emi',
             title: `${target.name} EMI (${nextPaid}/${target.tenureMonths})`,
-            note: target.lender
-              ? `${target.lender} · ${target.annualInterestRate}% p.a.`
-              : `${target.annualInterestRate}% p.a.`,
+            note:
+              summary.estimatedLatePenalty > 0
+                ? `${baseNote} · Incl. ${summary.estimatedLatePenalty} late penalty`
+                : baseNote,
             dateISO: toDateISO(new Date()),
             paymentMethod: 'bank',
             recurrence: 'none',

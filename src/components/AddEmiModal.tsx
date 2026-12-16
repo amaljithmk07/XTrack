@@ -13,9 +13,18 @@ import {
 } from 'react-native';
 import { CURRENCIES } from '../constants/categories';
 import { useExpenses } from '../context/ExpenseContext';
-import { EmiLoan } from '../types/expense';
-import { calculateEmiSummary } from '../utils/emi';
-import { formatCurrency, toDateISO } from '../utils/format';
+import { EmiLoan, LatePenaltyType } from '../types/expense';
+import {
+  calculateEmiSummary,
+  computeLatePenaltyAmount,
+  computeUpcomingDueDate,
+} from '../utils/emi';
+import {
+  addMonthsISO,
+  formatCurrency,
+  isValidDateISO,
+  toDateISO,
+} from '../utils/format';
 import { SheetHandle } from './SheetHandle';
 
 interface AddEmiModalProps {
@@ -53,6 +62,10 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
   const [tenureText, setTenureText] = useState('12');
   const [paidText, setPaidText] = useState('0');
   const [dueDayText, setDueDayText] = useState('5');
+  const [nextDueDateText, setNextDueDateText] = useState(() => computeUpcomingDueDate(5));
+  const [penaltyType, setPenaltyType] = useState<LatePenaltyType>('flat');
+  const [penaltyValueText, setPenaltyValueText] = useState('500');
+  const [graceDaysText, setGraceDaysText] = useState('0');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -72,6 +85,13 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
       }
       setPaidText(String(editingEmi.paidInstallments));
       setDueDayText(String(editingEmi.dueDayOfMonth));
+      const existingSummary = calculateEmiSummary(editingEmi);
+      setNextDueDateText(
+        existingSummary.nextDueDateISO ?? computeUpcomingDueDate(editingEmi.dueDayOfMonth)
+      );
+      setPenaltyType(editingEmi.latePenaltyType ?? 'flat');
+      setPenaltyValueText(String(editingEmi.latePenaltyValue ?? 0));
+      setGraceDaysText(String(editingEmi.graceDays ?? 0));
     } else {
       setName('');
       setLender('');
@@ -81,6 +101,10 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
       setTenureText('12');
       setPaidText('0');
       setDueDayText('5');
+      setNextDueDateText(computeUpcomingDueDate(5));
+      setPenaltyType('flat');
+      setPenaltyValueText('500');
+      setGraceDaysText('0');
     }
   }, [visible, editingEmi]);
 
@@ -109,6 +133,9 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
     const r = Number.parseFloat(rateText.replace(/[^0-9.]/g, '')) || 0;
     const n = resolvedTenureMonths;
     const paid = Number.parseInt(paidText.replace(/[^0-9]/g, ''), 10) || 0;
+    const dueDay = Number.parseInt(dueDayText.replace(/[^0-9]/g, ''), 10) || 5;
+    const pVal = Number.parseFloat(penaltyValueText.replace(/[^0-9.]/g, '')) || 0;
+    const gDays = Number.parseInt(graceDaysText.replace(/[^0-9]/g, ''), 10) || 0;
     if (p <= 0 || n <= 0) return null;
     return calculateEmiSummary({
       id: 'preview',
@@ -118,10 +145,24 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
       tenureMonths: Math.min(480, n),
       paidInstallments: Math.min(paid, n),
       startDateISO: toDateISO(new Date()),
-      dueDayOfMonth: 5,
+      dueDayOfMonth: Math.min(Math.max(1, dueDay), 28),
+      nextDueDateISO: isValidDateISO(nextDueDateText.trim()) ? nextDueDateText.trim() : undefined,
+      latePenaltyType: penaltyType,
+      latePenaltyValue: Math.max(0, pVal),
+      graceDays: Math.max(0, gDays),
       createdAt: '',
     });
-  }, [principalText, rateText, resolvedTenureMonths, paidText]);
+  }, [
+    principalText,
+    rateText,
+    resolvedTenureMonths,
+    paidText,
+    dueDayText,
+    nextDueDateText,
+    penaltyType,
+    penaltyValueText,
+    graceDaysText,
+  ]);
 
   const handleSave = () => {
     const trimmedName = name.trim();
@@ -153,10 +194,30 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
       ? Math.min(Math.max(0, paidRaw), tenure)
       : 0;
 
+    const nextDue = nextDueDateText.trim();
+    if (!isValidDateISO(nextDue)) {
+      setError('Enter Next EMI Payment Date in YYYY-MM-DD format (e.g., 2026-12-20).');
+      return;
+    }
+
     const dueRaw = Number.parseInt(dueDayText.replace(/[^0-9]/g, ''), 10);
+    const dayFromNext = Number.parseInt(nextDue.slice(8, 10), 10);
     const dueDayOfMonth = Number.isFinite(dueRaw)
       ? Math.min(Math.max(1, dueRaw), 28)
-      : 5;
+      : Math.min(Math.max(1, dayFromNext || 5), 28);
+
+    const penaltyRaw = Number.parseFloat(penaltyValueText.replace(/[^0-9.]/g, ''));
+    const latePenaltyValue =
+      Number.isFinite(penaltyRaw) && penaltyRaw > 0
+        ? Math.round(penaltyRaw * 100) / 100
+        : 0;
+    if (penaltyType === 'percent' && latePenaltyValue > 50) {
+      setError('Late penalty percentage should be between 0% and 50%.');
+      return;
+    }
+
+    const graceRaw = Number.parseInt(graceDaysText.replace(/[^0-9]/g, ''), 10);
+    const graceDays = Number.isFinite(graceRaw) ? Math.min(Math.max(0, graceRaw), 30) : 0;
 
     const payload = {
       name: trimmedName,
@@ -167,6 +228,10 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
       paidInstallments,
       startDateISO: editingEmi?.startDateISO ?? toDateISO(new Date()),
       dueDayOfMonth,
+      nextDueDateISO: nextDue,
+      latePenaltyType: penaltyType,
+      latePenaltyValue,
+      graceDays,
     };
 
     if (editingEmi) {
@@ -384,7 +449,13 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
                 </Text>
                 <TextInput
                   value={dueDayText}
-                  onChangeText={setDueDayText}
+                  onChangeText={(val) => {
+                    setDueDayText(val);
+                    const parsed = Number.parseInt(val.replace(/[^0-9]/g, ''), 10);
+                    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 28) {
+                      setNextDueDateText(computeUpcomingDueDate(parsed));
+                    }
+                  }}
                   placeholder="5"
                   placeholderTextColor={theme.textMuted}
                   keyboardType="number-pad"
@@ -393,6 +464,164 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
                     { backgroundColor: theme.background, borderColor: theme.border, color: theme.textPrimary },
                   ]}
                 />
+              </View>
+            </View>
+
+            {/* Next EMI Payment Date */}
+            <View style={styles.fieldGroup}>
+              <View style={styles.tenureHeaderRow}>
+                <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>
+                  Next EMI Payment Date
+                </Text>
+                <View style={styles.quickDateChips}>
+                  <Pressable
+                    onPress={() => {
+                      const d = Math.min(Math.max(1, Number.parseInt(dueDayText, 10) || 5), 28);
+                      setNextDueDateText(computeUpcomingDueDate(d));
+                    }}
+                    style={[styles.miniChip, { backgroundColor: theme.surfaceElevated, borderColor: theme.border }]}
+                  >
+                    <Text style={[styles.miniChipText, { color: theme.primaryBright }]}>Auto</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      const nextM = addMonthsISO(nextDueDateText, 1);
+                      if (isValidDateISO(nextM)) setNextDueDateText(nextM);
+                    }}
+                    style={[styles.miniChip, { backgroundColor: theme.surfaceElevated, borderColor: theme.border }]}
+                  >
+                    <Text style={[styles.miniChipText, { color: theme.textSecondary }]}>+1 Mo</Text>
+                  </Pressable>
+                </View>
+              </View>
+              <TextInput
+                value={nextDueDateText}
+                onChangeText={(val) => {
+                  setNextDueDateText(val);
+                  if (isValidDateISO(val.trim())) {
+                    const day = Number.parseInt(val.trim().slice(8, 10), 10);
+                    if (Number.isFinite(day)) {
+                      setDueDayText(String(Math.min(28, Math.max(1, day))));
+                    }
+                  }
+                }}
+                placeholder="YYYY-MM-DD (e.g., 2026-12-20)"
+                placeholderTextColor={theme.textMuted}
+                style={[
+                  styles.input,
+                  { backgroundColor: theme.background, borderColor: theme.border, color: theme.textPrimary },
+                ]}
+              />
+            </View>
+
+            {/* Late EMI Penalty Config */}
+            <View style={styles.fieldGroup}>
+              <View style={styles.tenureHeaderRow}>
+                <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>
+                  Late Payment Penalty
+                </Text>
+                <View
+                  style={[
+                    styles.unitToggle,
+                    { backgroundColor: theme.background, borderColor: theme.border },
+                  ]}
+                >
+                  {(
+                    [
+                      { key: 'flat', label: `Flat (${currencySymbol})` },
+                      { key: 'percent', label: '% of EMI' },
+                    ] as { key: LatePenaltyType; label: string }[]
+                  ).map((opt) => {
+                    const active = penaltyType === opt.key;
+                    return (
+                      <Pressable
+                        key={opt.key}
+                        onPress={() => {
+                          setPenaltyType(opt.key);
+                          if (opt.key === 'percent' && Number(penaltyValueText) > 25) {
+                            setPenaltyValueText('2');
+                          } else if (opt.key === 'flat' && Number(penaltyValueText) <= 20 && Number(penaltyValueText) > 0) {
+                            setPenaltyValueText('500');
+                          }
+                        }}
+                        style={[
+                          styles.unitBtn,
+                          active && { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.unitBtnText,
+                            { color: active ? theme.primaryBright : theme.textMuted },
+                          ]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View style={styles.presetRow}>
+                {(penaltyType === 'flat' ? [0, 250, 500, 1000] : [0, 1, 2, 5]).map((val) => {
+                  const active = penaltyValueText === String(val);
+                  return (
+                    <Pressable
+                      key={val}
+                      onPress={() => setPenaltyValueText(String(val))}
+                      style={[
+                        styles.presetChip,
+                        {
+                          backgroundColor: active ? theme.primarySoft : theme.background,
+                          borderColor: active ? theme.primary : theme.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.presetText,
+                          { color: active ? theme.primaryBright : theme.textSecondary },
+                        ]}
+                      >
+                        {val === 0
+                          ? 'None'
+                          : penaltyType === 'flat'
+                          ? `${currencySymbol}${val}`
+                          : `${val}%`}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <View style={styles.twoCol}>
+                <View style={[styles.fieldGroup, { flex: 1.3 }]}>
+                  <TextInput
+                    value={penaltyValueText}
+                    onChangeText={setPenaltyValueText}
+                    placeholder={penaltyType === 'flat' ? 'e.g., 500' : 'e.g., 2'}
+                    placeholderTextColor={theme.textMuted}
+                    keyboardType="decimal-pad"
+                    style={[
+                      styles.input,
+                      { backgroundColor: theme.background, borderColor: theme.border, color: theme.textPrimary },
+                    ]}
+                  />
+                </View>
+                <View style={[styles.fieldGroup, { flex: 1 }]}>
+                  <TextInput
+                    value={graceDaysText}
+                    onChangeText={setGraceDaysText}
+                    placeholder="Grace days (0)"
+                    placeholderTextColor={theme.textMuted}
+                    keyboardType="number-pad"
+                    style={[
+                      styles.input,
+                      { backgroundColor: theme.background, borderColor: theme.border, color: theme.textPrimary },
+                    ]}
+                  />
+                </View>
               </View>
             </View>
 
@@ -408,7 +637,7 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
                   <Text style={[styles.previewLabel, { color: theme.textSecondary }]}>
                     Monthly EMI
                   </Text>
-                  <Text style={[styles.previewEmi, { color: theme.primary }]}>
+                  <Text style={[styles.previewEmi, { color: theme.primaryBright }]}>
                     {formatCurrency(preview.monthlyEmi, currency)}/mo
                   </Text>
                 </View>
@@ -423,10 +652,24 @@ export const AddEmiModal: React.FC<AddEmiModalProps> = ({
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={[styles.previewSubLabel, { color: theme.textMuted }]}>
-                      Total Payable
+                      Next Due · Penalty
                     </Text>
                     <Text style={[styles.previewSubVal, { color: theme.textPrimary }]}>
-                      {formatCurrency(preview.totalPayable, currency)}
+                      {preview.nextDueDateISO ?? nextDueDateText}
+                      {computeLatePenaltyAmount(
+                        preview.monthlyEmi,
+                        penaltyType,
+                        Number.parseFloat(penaltyValueText) || 0
+                      ) > 0
+                        ? ` (+${formatCurrency(
+                            computeLatePenaltyAmount(
+                              preview.monthlyEmi,
+                              penaltyType,
+                              Number.parseFloat(penaltyValueText) || 0
+                            ),
+                            currency
+                          )})`
+                        : ''}
                     </Text>
                   </View>
                 </View>
@@ -533,6 +776,20 @@ const styles = StyleSheet.create({
   tenureHint: {
     fontSize: 11.5,
     fontWeight: '600',
+  },
+  quickDateChips: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  miniChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  miniChipText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   fieldLabel: {
     fontSize: 13,

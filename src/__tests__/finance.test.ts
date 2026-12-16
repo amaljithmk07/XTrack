@@ -4,6 +4,7 @@ import { Budget, EmiLoan, Transaction } from '../types/expense';
 import { analyzeSalaryAndSpend } from '../utils/advisor';
 import { parseCsvToTransactions, transactionsToCsv } from '../utils/csv';
 import {
+  advanceEmiDueDate,
   buildSmartEmiPlan,
   calculateAggregateEmiStats,
   calculateEmiSummary,
@@ -548,5 +549,52 @@ describe('smart EMI payoff simulator & strategy', () => {
     const sim = simulateSmartEmiPayoff(homeLoan, 4000, 0);
     expect(sim.monthsSaved).toBeGreaterThan(24);
     expect(sim.interestSaved).toBeGreaterThan(500000);
+  });
+
+  test('computes next due date, grace period, and flat/percent late penalties', () => {
+    const overdueLoan: EmiLoan = {
+      id: 'late-flat',
+      name: 'Bike Loan',
+      principal: 100000,
+      annualInterestRate: 12,
+      tenureMonths: 12,
+      paidInstallments: 2,
+      startDateISO: '2026-10-05',
+      dueDayOfMonth: 5,
+      nextDueDateISO: '2026-12-05',
+      latePenaltyType: 'flat',
+      latePenaltyValue: 500,
+      graceDays: 3,
+      createdAt: '2026-10-05T09:00:00.000Z',
+    };
+
+    const inGrace = calculateEmiSummary(overdueLoan, new Date(2026, 11, 7)); // 2d past -> within 3d grace
+    expect(inGrace.isOverdue).toBe(true);
+    expect(inGrace.inGracePeriod).toBe(true);
+    expect(inGrace.estimatedLatePenalty).toBe(0);
+
+    const pastGrace = calculateEmiSummary(overdueLoan, new Date(2026, 11, 10)); // 5d past -> penalty applies
+    expect(pastGrace.isOverdue).toBe(true);
+    expect(pastGrace.inGracePeriod).toBe(false);
+    expect(pastGrace.overdueDays).toBe(5);
+    expect(pastGrace.estimatedLatePenalty).toBe(500);
+    expect(pastGrace.totalDueWithPenalty).toBeCloseTo(pastGrace.monthlyEmi + 500);
+
+    const pctLoan: EmiLoan = {
+      ...overdueLoan,
+      id: 'late-pct',
+      latePenaltyType: 'percent',
+      latePenaltyValue: 2,
+      graceDays: 0,
+    };
+    const pctSum = calculateEmiSummary(pctLoan, new Date(2026, 11, 10));
+    expect(pctSum.estimatedLatePenalty).toBeCloseTo(pctSum.monthlyEmi * 0.02, 1);
+
+    const agg = calculateAggregateEmiStats([overdueLoan], new Date(2026, 11, 10));
+    expect(agg.overdueCount).toBe(1);
+    expect(agg.totalLatePenalty).toBe(500);
+    expect(agg.nextUpcomingDue?.dueDateISO).toBe('2026-12-05');
+
+    expect(advanceEmiDueDate('2026-12-05', 5)).toBe('2027-01-05');
   });
 });

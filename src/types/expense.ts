@@ -40,6 +40,8 @@ export interface Budget {
   monthlyLimit: number;
 }
 
+export type LatePenaltyType = 'flat' | 'percent';
+
 export interface EmiLoan {
   id: string;
   name: string;
@@ -51,6 +53,12 @@ export interface EmiLoan {
   paidInstallments: number;
   startDateISO: string;
   dueDayOfMonth: number;
+  /** Explicit next payment due date in YYYY-MM-DD format */
+  nextDueDateISO?: string;
+  /** Penalty configuration applied when payment passes dueDateISO + graceDays */
+  latePenaltyType?: LatePenaltyType;
+  latePenaltyValue?: number;
+  graceDays?: number;
   createdAt: string;
 }
 
