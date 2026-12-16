@@ -4,10 +4,12 @@ import { Budget, EmiLoan, Transaction } from '../types/expense';
 import { analyzeSalaryAndSpend } from '../utils/advisor';
 import { parseCsvToTransactions, transactionsToCsv } from '../utils/csv';
 import {
+  buildSmartEmiPlan,
   calculateAggregateEmiStats,
   calculateEmiSummary,
   calculateMonthlyEmi,
   generateAmortizationSchedule,
+  simulateSmartEmiPayoff,
 } from '../utils/emi';
 import {
   calculateBudgetProgress,
@@ -462,5 +464,67 @@ describe('in-app update checker', () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+});
+
+describe('smart EMI payoff simulator & strategy', () => {
+  test('computes months saved and interest saved from extra payments', () => {
+    const loan: EmiLoan = {
+      id: 'smart-loan-1',
+      name: 'Personal Loan',
+      principal: 300000,
+      annualInterestRate: 14,
+      tenureMonths: 36,
+      paidInstallments: 6,
+      startDateISO: '2026-06-05',
+      dueDayOfMonth: 5,
+      createdAt: '2026-06-05T09:00:00.000Z',
+    };
+
+    const baseline = simulateSmartEmiPayoff(loan, 0, 0);
+    expect(baseline.monthsSaved).toBe(0);
+    expect(baseline.interestSaved).toBe(0);
+
+    const boosted = simulateSmartEmiPayoff(loan, 2000, 10000);
+    expect(boosted.monthsSaved).toBeGreaterThan(3);
+    expect(boosted.interestSaved).toBeGreaterThan(5000);
+    expect(boosted.newRemainingMonths).toBeLessThan(boosted.originalRemainingMonths);
+  });
+
+  test('ranks highest interest loan for avalanche and handles zero-cost EMIs', () => {
+    const starter = buildSmartEmiPlan([], 50000, 'INR');
+    expect(starter.moves).toHaveLength(4);
+
+    const lowRateSmall: EmiLoan = {
+      id: 'emi-a',
+      name: 'Phone No-Cost',
+      principal: 48000,
+      annualInterestRate: 0,
+      tenureMonths: 12,
+      paidInstallments: 6,
+      startDateISO: '2026-06-01',
+      dueDayOfMonth: 5,
+      createdAt: '2026-06-01T09:00:00.000Z',
+    };
+    const highRateLarge: EmiLoan = {
+      id: 'emi-b',
+      name: 'Credit Loan',
+      principal: 200000,
+      annualInterestRate: 15,
+      tenureMonths: 24,
+      paidInstallments: 4,
+      startDateISO: '2026-08-01',
+      dueDayOfMonth: 5,
+      createdAt: '2026-08-01T09:00:00.000Z',
+    };
+
+    const plan = buildSmartEmiPlan([lowRateSmall, highRateLarge], 80000, 'INR');
+    expect(plan.avalancheTarget?.id).toBe('emi-b');
+    expect(plan.snowballTarget?.id).toBe('emi-a');
+    expect(plan.targetInterestSaved).toBeGreaterThan(0);
+
+    const zeroOnly = buildSmartEmiPlan([lowRateSmall], 80000, 'INR');
+    expect(zeroOnly.allZeroCost).toBe(true);
+    expect(zeroOnly.moves.some((m) => m.id === 'smart-zero-cost')).toBe(true);
   });
 });

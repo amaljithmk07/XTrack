@@ -1,0 +1,568 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { CURRENCIES } from '../constants/categories';
+import { useExpenses } from '../context/ExpenseContext';
+import { EmiLoan } from '../types/expense';
+import {
+  buildSmartEmiPlan,
+  calculateEmiSummary,
+  simulateSmartEmiPayoff,
+} from '../utils/emi';
+import { formatCurrency } from '../utils/format';
+
+interface SmartEmiMovesCardProps {
+  emis: EmiLoan[];
+  monthlyIncome: number;
+}
+
+type MovePreset = 'step10' | 'oneExtraYear' | 'lump5k' | 'lump25k' | 'custom';
+
+/**
+ * Interactive Black & Gold card showing how to pay EMIs smarter
+ * (Avalanche/Snowball priority + live prepayment interest-savings simulator).
+ */
+export const SmartEmiMovesCard: React.FC<SmartEmiMovesCardProps> = ({
+  emis,
+  monthlyIncome,
+}) => {
+  const { data, theme } = useExpenses();
+  const currency = data.settings.currency;
+  const symbol = CURRENCIES[currency].symbol;
+
+  const activeEmis = useMemo(
+    () => emis.filter((e) => !calculateEmiSummary(e).isCompleted),
+    [emis]
+  );
+
+  const plan = useMemo(
+    () => buildSmartEmiPlan(emis, monthlyIncome, currency),
+    [emis, monthlyIncome, currency]
+  );
+
+  const defaultLoanId = plan.avalancheTarget?.id ?? activeEmis[0]?.id ?? '';
+  const [selectedLoanId, setSelectedLoanId] = useState<string>(defaultLoanId);
+  const [preset, setPreset] = useState<MovePreset>('step10');
+  const [customMonthly, setCustomMonthly] = useState('2000');
+  const [customLump, setCustomLump] = useState('0');
+  const [expanded, setExpanded] = useState(true);
+
+  useEffect(() => {
+    if (!activeEmis.some((e) => e.id === selectedLoanId)) {
+      setSelectedLoanId(defaultLoanId);
+    }
+  }, [activeEmis, selectedLoanId, defaultLoanId]);
+
+  const selectedLoan = useMemo(
+    () => activeEmis.find((e) => e.id === selectedLoanId) ?? activeEmis[0] ?? null,
+    [activeEmis, selectedLoanId]
+  );
+
+  const selectedSummary = useMemo(
+    () => (selectedLoan ? calculateEmiSummary(selectedLoan) : null),
+    [selectedLoan]
+  );
+
+  const { extraMonthly, lumpSum } = useMemo(() => {
+    if (!selectedSummary) return { extraMonthly: 0, lumpSum: 0 };
+    if (preset === 'step10') {
+      return {
+        extraMonthly: Math.max(500, Math.round(selectedSummary.monthlyEmi * 0.1)),
+        lumpSum: 0,
+      };
+    }
+    if (preset === 'oneExtraYear') {
+      return {
+        extraMonthly: Math.max(200, Math.round(selectedSummary.monthlyEmi / 12)),
+        lumpSum: 0,
+      };
+    }
+    if (preset === 'lump5k') {
+      return { extraMonthly: 0, lumpSum: 5000 };
+    }
+    if (preset === 'lump25k') {
+      return { extraMonthly: 0, lumpSum: 25000 };
+    }
+    const m = Number.parseFloat(customMonthly.replace(/[^0-9.]/g, ''));
+    const l = Number.parseFloat(customLump.replace(/[^0-9.]/g, ''));
+    return {
+      extraMonthly: Number.isFinite(m) && m > 0 ? m : 0,
+      lumpSum: Number.isFinite(l) && l > 0 ? l : 0,
+    };
+  }, [preset, selectedSummary, customMonthly, customLump]);
+
+  const simulation = useMemo(
+    () =>
+      selectedLoan
+        ? simulateSmartEmiPayoff(selectedLoan, extraMonthly, lumpSum)
+        : null,
+    [selectedLoan, extraMonthly, lumpSum]
+  );
+
+  const toneColor = (tone: 'gold' | 'green' | 'amber') => {
+    if (tone === 'green') return { fg: theme.income, bg: theme.incomeSoft };
+    if (tone === 'amber') return { fg: theme.warning, bg: theme.warningSoft };
+    return { fg: theme.primaryBright, bg: theme.primarySoft };
+  };
+
+  return (
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: theme.surface, borderColor: theme.borderGold },
+      ]}
+    >
+      <View style={[styles.topRim, { backgroundColor: theme.glassTopHighlight }]} />
+
+      <Pressable
+        onPress={() => setExpanded((prev) => !prev)}
+        style={styles.headerRow}
+      >
+        <View style={styles.headerLeft}>
+          <View style={[styles.iconCircle, { backgroundColor: theme.primarySoft, borderColor: theme.glassActiveBorder }]}>
+            <MaterialCommunityIcons name="lightning-bolt" size={18} color={theme.primaryBright} />
+          </View>
+          <View style={styles.headerTextWrap}>
+            <Text style={[styles.title, { color: theme.textPrimary }]}>
+              Smart EMI Payoff Moves
+            </Text>
+            <Text style={[styles.subtitle, { color: theme.textMuted }]}>
+              {selectedLoan
+                ? 'Cut interest & finish loans sooner with smart prepayments'
+                : 'Proven rules to pay off loans faster & save interest'}
+            </Text>
+          </View>
+        </View>
+        <MaterialCommunityIcons
+          name={expanded ? 'chevron-up' : 'chevron-down'}
+          size={20}
+          color={theme.textSecondary}
+        />
+      </Pressable>
+
+      {expanded && (
+        <>
+          {/* Interactive What-If Simulator when user has active EMIs */}
+          {selectedLoan && simulation && (
+            <View
+              style={[
+                styles.simBox,
+                { backgroundColor: theme.heroBg, borderColor: theme.borderGold },
+              ]}
+            >
+              <View style={styles.simTopRow}>
+                <View style={styles.simTitleRow}>
+                  <MaterialCommunityIcons
+                    name="calculator-variant-outline"
+                    size={15}
+                    color={theme.primaryBright}
+                  />
+                  <Text style={[styles.simTitle, { color: theme.primaryBright }]}>
+                    SMART MOVE SIMULATOR
+                  </Text>
+                </View>
+                <Text style={[styles.simRateTag, { color: theme.textSecondary }]}>
+                  {selectedLoan.annualInterestRate}% p.a.
+                </Text>
+              </View>
+
+              {activeEmis.length > 1 && (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.chipRow}
+                >
+                  {activeEmis.map((loan) => {
+                    const active = loan.id === selectedLoan.id;
+                    return (
+                      <Pressable
+                        key={loan.id}
+                        onPress={() => setSelectedLoanId(loan.id)}
+                        style={[
+                          styles.chip,
+                          {
+                            backgroundColor: active ? theme.primarySoft : theme.background,
+                            borderColor: active ? theme.primary : theme.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.chipText,
+                            { color: active ? theme.primaryBright : theme.textSecondary },
+                          ]}
+                        >
+                          {loan.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              )}
+
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.chipRow}
+              >
+                {(
+                  [
+                    { id: 'step10', label: '+10% / mo' },
+                    { id: 'oneExtraYear', label: '+1 EMI / yr' },
+                    { id: 'lump5k', label: `+${symbol}5,000 Now` },
+                    { id: 'lump25k', label: `+${symbol}25,000 Now` },
+                    { id: 'custom', label: 'Custom' },
+                  ] as { id: MovePreset; label: string }[]
+                ).map((item) => {
+                  const active = preset === item.id;
+                  return (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => setPreset(item.id)}
+                      style={[
+                        styles.presetChip,
+                        {
+                          backgroundColor: active ? theme.primary : theme.surfaceElevated,
+                          borderColor: active ? theme.primaryBright : theme.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.presetText,
+                          { color: active ? theme.primaryTextOnGold : theme.textSecondary },
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              {preset === 'custom' && (
+                <View style={styles.customRow}>
+                  <View style={styles.customCol}>
+                    <Text style={[styles.customLabel, { color: theme.textMuted }]}>
+                      Extra / month ({symbol})
+                    </Text>
+                    <TextInput
+                      value={customMonthly}
+                      onChangeText={setCustomMonthly}
+                      keyboardType="decimal-pad"
+                      placeholder="2000"
+                      placeholderTextColor={theme.textMuted}
+                      style={[
+                        styles.customInput,
+                        {
+                          backgroundColor: theme.background,
+                          borderColor: theme.border,
+                          color: theme.textPrimary,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <View style={styles.customCol}>
+                    <Text style={[styles.customLabel, { color: theme.textMuted }]}>
+                      One-time prepay ({symbol})
+                    </Text>
+                    <TextInput
+                      value={customLump}
+                      onChangeText={setCustomLump}
+                      keyboardType="decimal-pad"
+                      placeholder="0"
+                      placeholderTextColor={theme.textMuted}
+                      style={[
+                        styles.customInput,
+                        {
+                          backgroundColor: theme.background,
+                          borderColor: theme.border,
+                          color: theme.textPrimary,
+                        },
+                      ]}
+                    />
+                  </View>
+                </View>
+              )}
+
+              <View
+                style={[
+                  styles.simStatsRow,
+                  { backgroundColor: 'rgba(255,255,255,0.03)', borderColor: theme.border },
+                ]}
+              >
+                <View style={styles.simStat}>
+                  <Text style={[styles.simStatLabel, { color: theme.textMuted }]}>
+                    Interest Saved
+                  </Text>
+                  <Text style={[styles.simStatVal, { color: theme.income }]}>
+                    {formatCurrency(simulation.interestSaved, currency)}
+                  </Text>
+                </View>
+                <View style={[styles.simDivider, { backgroundColor: theme.borderGold }]} />
+                <View style={styles.simStat}>
+                  <Text style={[styles.simStatLabel, { color: theme.textMuted }]}>
+                    Time Cut
+                  </Text>
+                  <Text style={[styles.simStatVal, { color: theme.primaryBright }]}>
+                    {simulation.monthsSaved} mo
+                  </Text>
+                </View>
+                <View style={[styles.simDivider, { backgroundColor: theme.borderGold }]} />
+                <View style={styles.simStat}>
+                  <Text style={[styles.simStatLabel, { color: theme.textMuted }]}>
+                    New Tenure
+                  </Text>
+                  <Text style={[styles.simStatVal, { color: theme.textPrimary }]}>
+                    {simulation.newRemainingMonths}/{simulation.originalRemainingMonths} mo
+                  </Text>
+                </View>
+              </View>
+
+              <Text style={[styles.simFootNote, { color: theme.textSecondary }]}>
+                {selectedLoan.annualInterestRate === 0
+                  ? `No interest saved on 0% EMI—prepaying early just shortens tenure by ${simulation.monthsSaved} month(s).`
+                  : `Paying +${formatCurrency(extraMonthly, currency)}/mo${lumpSum > 0 ? ` and ${formatCurrency(lumpSum, currency)} now` : ''} on ${selectedLoan.name} cuts ${formatCurrency(simulation.interestSaved, currency)} of future interest.`}
+              </Text>
+            </View>
+          )}
+
+          {/* Personalized Smart Moves Playbook */}
+          <View style={styles.movesList}>
+            {plan.moves.map((move) => {
+              const palette = toneColor(move.tone);
+              return (
+                <View
+                  key={move.id}
+                  style={[
+                    styles.moveRow,
+                    { backgroundColor: theme.background, borderColor: theme.border },
+                  ]}
+                >
+                  <View style={[styles.moveIconBox, { backgroundColor: palette.bg }]}>
+                    <MaterialCommunityIcons name={move.icon} size={17} color={palette.fg} />
+                  </View>
+                  <View style={styles.moveBody}>
+                    <View style={styles.moveTitleRow}>
+                      <Text style={[styles.moveTitle, { color: theme.textPrimary }]}>
+                        {move.title}
+                      </Text>
+                      <View style={[styles.moveBadge, { backgroundColor: palette.bg }]}>
+                        <Text style={[styles.moveBadgeText, { color: palette.fg }]}>
+                          {move.badge}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={[styles.moveDetail, { color: theme.textSecondary }]}>
+                      {move.detail}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </>
+      )}
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  card: {
+    borderRadius: 24,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    padding: 16,
+    gap: 14,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  topRim: {
+    position: 'absolute',
+    top: 0,
+    left: 24,
+    right: 24,
+    height: 1,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  headerLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  iconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  title: {
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  subtitle: {
+    fontSize: 11.5,
+  },
+  simBox: {
+    borderRadius: 18,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    padding: 13,
+    gap: 10,
+  },
+  simTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  simTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  simTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.9,
+  },
+  simRateTag: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  chipRow: {
+    gap: 7,
+  },
+  chip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  chipText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  presetChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  presetText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  customRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  customCol: {
+    flex: 1,
+    gap: 4,
+  },
+  customLabel: {
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  customInput: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    fontSize: 13,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  simStatsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+  },
+  simStat: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+  },
+  simStatLabel: {
+    fontSize: 10.5,
+    fontWeight: '600',
+  },
+  simStatVal: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  simDivider: {
+    width: 1,
+    height: 24,
+  },
+  simFootNote: {
+    fontSize: 11.5,
+    lineHeight: 16,
+  },
+  movesList: {
+    gap: 9,
+  },
+  moveRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 11,
+    borderRadius: 16,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+  },
+  moveIconBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  moveBody: {
+    flex: 1,
+    gap: 3,
+  },
+  moveTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  moveTitle: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  moveBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  moveBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  moveDetail: {
+    fontSize: 12,
+    lineHeight: 17,
+  },
+});

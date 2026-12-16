@@ -1,5 +1,5 @@
-import { EmiLoan } from '../types/expense';
-import { addMonthsISO } from './format';
+import { CurrencyCode, EmiLoan } from '../types/expense';
+import { addMonthsISO, formatCurrency } from './format';
 
 export interface EmiInstallment {
   monthIndex: number;
@@ -155,5 +155,298 @@ export function calculateAggregateEmiStats(emis: EmiLoan[]): AggregateEmiStats {
       totalRemainingPrincipal > 0
         ? Math.round((weightedRateNumerator / totalRemainingPrincipal) * 100) / 100
         : 0,
+  };
+}
+
+export interface EmiPrepaymentSimulation {
+  originalRemainingMonths: number;
+  newRemainingMonths: number;
+  monthsSaved: number;
+  originalRemainingInterest: number;
+  newRemainingInterest: number;
+  interestSaved: number;
+  firstMonthPrincipalSharePct: number;
+}
+
+/**
+ * Simulates reducing-balance payoff from the loan's current remaining balance
+ * when adding an extra monthly principal payment and/or an immediate lump sum.
+ */
+export function simulateSmartEmiPayoff(
+  emi: EmiLoan,
+  extraMonthly: number = 0,
+  lumpSumNow: number = 0
+): EmiPrepaymentSimulation {
+  const summary = calculateEmiSummary(emi);
+  const origMonths = summary.remainingInstallments;
+  const origInterest = summary.remainingInterest;
+
+  if (summary.isCompleted || summary.remainingBalance <= 0 || origMonths <= 0) {
+    return {
+      originalRemainingMonths: 0,
+      newRemainingMonths: 0,
+      monthsSaved: 0,
+      originalRemainingInterest: 0,
+      newRemainingInterest: 0,
+      interestSaved: 0,
+      firstMonthPrincipalSharePct: 100,
+    };
+  }
+
+  const safeExtra = Math.max(0, extraMonthly);
+  const safeLump = Math.max(0, lumpSumNow);
+  const monthlyRate = emi.annualInterestRate > 0 ? emi.annualInterestRate / 12 / 100 : 0;
+
+  const firstMonthInt = summary.remainingBalance * monthlyRate;
+  const firstMonthPrin = Math.max(0, summary.monthlyEmi - firstMonthInt);
+  const firstMonthPrincipalSharePct =
+    summary.monthlyEmi > 0
+      ? Math.min(100, Math.max(0, Math.round((firstMonthPrin / summary.monthlyEmi) * 100)))
+      : 100;
+
+  if (safeExtra === 0 && safeLump === 0) {
+    return {
+      originalRemainingMonths: origMonths,
+      newRemainingMonths: origMonths,
+      monthsSaved: 0,
+      originalRemainingInterest: origInterest,
+      newRemainingInterest: origInterest,
+      interestSaved: 0,
+      firstMonthPrincipalSharePct,
+    };
+  }
+
+  let balance = Math.max(0, Math.round((summary.remainingBalance - safeLump) * 100) / 100);
+  if (balance <= 0.01) {
+    return {
+      originalRemainingMonths: origMonths,
+      newRemainingMonths: 0,
+      monthsSaved: origMonths,
+      originalRemainingInterest: origInterest,
+      newRemainingInterest: 0,
+      interestSaved: origInterest,
+      firstMonthPrincipalSharePct,
+    };
+  }
+
+  let newMonths = 0;
+  let newInterest = 0;
+  const maxSteps = Math.max(origMonths + 12, 600);
+
+  while (balance > 0.01 && newMonths < maxSteps) {
+    const interest = Math.round(balance * monthlyRate * 100) / 100;
+    const desiredPayment = summary.monthlyEmi + safeExtra;
+    let principalPart = Math.round((desiredPayment - interest) * 100) / 100;
+    if (principalPart <= 0) break;
+    if (principalPart > balance) {
+      principalPart = balance;
+    }
+
+    newInterest += interest;
+    balance = Math.max(0, Math.round((balance - principalPart) * 100) / 100);
+    newMonths += 1;
+  }
+
+  const roundedNewInterest = Math.round(newInterest * 100) / 100;
+  return {
+    originalRemainingMonths: origMonths,
+    newRemainingMonths: newMonths,
+    monthsSaved: Math.max(0, origMonths - newMonths),
+    originalRemainingInterest: origInterest,
+    newRemainingInterest: roundedNewInterest,
+    interestSaved: Math.max(0, Math.round((origInterest - roundedNewInterest) * 100) / 100),
+    firstMonthPrincipalSharePct,
+  };
+}
+
+export interface SmartEmiMove {
+  id: string;
+  badge: string;
+  title: string;
+  detail: string;
+  tone: 'gold' | 'green' | 'amber';
+  icon: 'lightning-bolt' | 'trending-down' | 'shield-check-outline' | 'cash-fast' | 'piggy-bank-outline';
+}
+
+export interface SmartEmiPlan {
+  avalancheTarget: EmiLoan | null;
+  snowballTarget: EmiLoan | null;
+  allZeroCost: boolean;
+  recommendedExtraMonthly: number;
+  targetInterestSaved: number;
+  targetMonthsSaved: number;
+  moves: SmartEmiMove[];
+}
+
+/**
+ * Generates personalized "Smart EMI Moves" using Avalanche/Snowball payoff ranking
+ * and salary headroom without any network calls.
+ */
+export function buildSmartEmiPlan(
+  emis: EmiLoan[],
+  monthlyIncome: number,
+  currency: CurrencyCode
+): SmartEmiPlan {
+  const active = emis.filter((e) => !calculateEmiSummary(e).isCompleted);
+
+  if (active.length === 0) {
+    return {
+      avalancheTarget: null,
+      snowballTarget: null,
+      allZeroCost: false,
+      recommendedExtraMonthly: 0,
+      targetInterestSaved: 0,
+      targetMonthsSaved: 0,
+      moves: [
+        {
+          id: 'rule-avalanche',
+          badge: 'Avalanche',
+          title: 'Pay highest interest rate first',
+          detail:
+            'Always pay minimum on all EMIs, then put every extra rupee into the loan with the highest % p.a. rate.',
+          tone: 'gold',
+          icon: 'lightning-bolt',
+        },
+        {
+          id: 'rule-one-extra',
+          badge: '+1 EMI/Yr',
+          title: 'Add 1 extra EMI every year',
+          detail:
+            'Paying +8.3% extra monthly (or 1 annual bonus prepayment) can cut multi-year loan tenure dramatically.',
+          tone: 'green',
+          icon: 'trending-down',
+        },
+        {
+          id: 'rule-35-cap',
+          badge: '35% Rule',
+          title: 'Keep total EMIs under 35% of salary',
+          detail:
+            'Schedule auto-debits 2-4 days after salary credit and keep total EMIs <= 35% of take-home pay.',
+          tone: 'amber',
+          icon: 'shield-check-outline',
+        },
+        {
+          id: 'rule-nocost',
+          badge: '0% Loans',
+          title: 'Never prepay 0% No-Cost EMIs early',
+          detail:
+            'Keep cash earning 6-7% in liquid savings instead of closing 0% interest EMIs ahead of schedule.',
+          tone: 'green',
+          icon: 'piggy-bank-outline',
+        },
+      ],
+    };
+  }
+
+  const withSummary = active.map((emi) => ({
+    emi,
+    summary: calculateEmiSummary(emi),
+  }));
+
+  const interestBearing = [...withSummary]
+    .filter((x) => x.emi.annualInterestRate > 0)
+    .sort((a, b) => {
+      if (b.emi.annualInterestRate !== a.emi.annualInterestRate) {
+        return b.emi.annualInterestRate - a.emi.annualInterestRate;
+      }
+      return b.summary.remainingBalance - a.summary.remainingBalance;
+    });
+
+  const smallestBalance = [...withSummary].sort(
+    (a, b) => a.summary.remainingBalance - b.summary.remainingBalance
+  )[0];
+
+  const avalancheTarget = interestBearing[0]?.emi ?? null;
+  const snowballTarget = smallestBalance?.emi ?? null;
+  const allZeroCost = interestBearing.length === 0;
+
+  const moves: SmartEmiMove[] = [];
+  let recommendedExtraMonthly = 0;
+  let targetInterestSaved = 0;
+  let targetMonthsSaved = 0;
+
+  if (avalancheTarget) {
+    const targetSum = calculateEmiSummary(avalancheTarget);
+    recommendedExtraMonthly = Math.max(500, Math.round(targetSum.monthlyEmi * 0.1));
+    const sim = simulateSmartEmiPayoff(avalancheTarget, recommendedExtraMonthly, 0);
+    targetInterestSaved = sim.interestSaved;
+    targetMonthsSaved = sim.monthsSaved;
+
+    moves.push({
+      id: 'smart-avalanche',
+      badge: `${avalancheTarget.annualInterestRate}% p.a.`,
+      title: `Priority Target: ${avalancheTarget.name}`,
+      detail: `Highest rate with ${formatCurrency(targetSum.remainingInterest, currency)} interest left. Adding +${formatCurrency(recommendedExtraMonthly, currency)}/mo (10% step-up) saves ${formatCurrency(sim.interestSaved, currency)} and finishes ${sim.monthsSaved} mo early.`,
+      tone: 'gold',
+      icon: 'lightning-bolt',
+    });
+
+    const oneExtraPerYear = Math.round(targetSum.monthlyEmi / 12);
+    const yearlySim = simulateSmartEmiPayoff(avalancheTarget, oneExtraPerYear, 0);
+    moves.push({
+      id: 'smart-principal-split',
+      badge: `${yearlySim.firstMonthPrincipalSharePct}% Principal`,
+      title: 'Cut principal early with +1 EMI/year',
+      detail: `Only ${yearlySim.firstMonthPrincipalSharePct}% of your next ${avalancheTarget.name} EMI reduces principal. Putting 1 extra EMI/year (~${formatCurrency(oneExtraPerYear, currency)}/mo) saves ${formatCurrency(yearlySim.interestSaved, currency)} in interest.`,
+      tone: 'green',
+      icon: 'trending-down',
+    });
+  } else if (allZeroCost && snowballTarget) {
+    const sum = calculateEmiSummary(snowballTarget);
+    moves.push({
+      id: 'smart-zero-cost',
+      badge: '0% Arbitrage',
+      title: 'Do not prepay 0% No-Cost EMIs',
+      detail: `All ${active.length} active EMI(s) charge 0% interest. Keep paying ${formatCurrency(sum.monthlyEmi, currency)} on schedule and park surplus cash in an interest-earning account.`,
+      tone: 'green',
+      icon: 'piggy-bank-outline',
+    });
+  }
+
+  if (snowballTarget && snowballTarget.id !== avalancheTarget?.id) {
+    const snowSum = calculateEmiSummary(snowballTarget);
+    moves.push({
+      id: 'smart-snowball',
+      badge: `${snowSum.remainingInstallments} mo left`,
+      title: `Quick Win: Close ${snowballTarget.name}`,
+      detail: `Smallest balance (${formatCurrency(snowSum.remainingBalance, currency)}). Clearing this frees +${formatCurrency(snowSum.monthlyEmi, currency)}/mo to snowball straight into your top-rate loan.`,
+      tone: 'gold',
+      icon: 'cash-fast',
+    });
+  }
+
+  const totalMonthlyEmi = withSummary.reduce((acc, x) => acc + x.summary.monthlyEmi, 0);
+  if (monthlyIncome > 0) {
+    const pct = (totalMonthlyEmi / monthlyIncome) * 100;
+    moves.push({
+      id: 'smart-salary-timing',
+      badge: `${pct.toFixed(0)}% of Pay`,
+      title: pct > 35 ? 'Trim EMI ratio below 35% of salary' : 'Align auto-debit 3 days after salary',
+      detail:
+        pct > 35
+          ? `EMIs take ${pct.toFixed(0)}% of this month's income (${formatCurrency(totalMonthlyEmi, currency)}). Pause new loans and direct bonuses to ${avalancheTarget?.name ?? snowballTarget?.name}.`
+          : `Healthy ${pct.toFixed(0)}% EMI load (${formatCurrency(totalMonthlyEmi, currency)}/mo). Keep auto-debit 2-4 days after payday to avoid bounce penalties.`,
+      tone: pct > 35 ? 'amber' : 'green',
+      icon: 'shield-check-outline',
+    });
+  } else {
+    moves.push({
+      id: 'smart-salary-missing',
+      badge: 'Salary Sync',
+      title: 'Log salary to unlock EMI-to-pay ratio',
+      detail: `Add this month's salary on Home so XTrack can check your safe 35% EMI ceiling and set auto-debit buffer alerts.`,
+      tone: 'amber',
+      icon: 'shield-check-outline',
+    });
+  }
+
+  return {
+    avalancheTarget,
+    snowballTarget,
+    allZeroCost,
+    recommendedExtraMonthly,
+    targetInterestSaved,
+    targetMonthsSaved,
+    moves,
   };
 }

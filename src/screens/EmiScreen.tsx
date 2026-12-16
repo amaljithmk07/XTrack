@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { AddEmiModal } from '../components/AddEmiModal';
 import { SheetHandle } from '../components/SheetHandle';
+import { SmartEmiMovesCard } from '../components/SmartEmiMovesCard';
 import { useExpenses } from '../context/ExpenseContext';
 import { EmiLoan } from '../types/expense';
 import { confirmAction, notifyMessage } from '../utils/dialogs';
@@ -316,6 +317,8 @@ export const EmiScreen: React.FC = () => {
             })}
           </View>
         )}
+
+        <SmartEmiMovesCard emis={data.emis} monthlyIncome={monthSummary.income} />
       </ScrollView>
 
       <AddEmiModal
