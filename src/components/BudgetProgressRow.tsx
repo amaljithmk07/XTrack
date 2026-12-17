@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useExpenses } from '../context/ExpenseContext';
 import { BudgetProgress } from '../types/expense';
 import { formatCurrency } from '../utils/format';
+import { AnimatedProgressBar } from './Motion';
 
 interface BudgetProgressRowProps {
   item: BudgetProgress;
@@ -22,8 +23,6 @@ export const BudgetProgressRow: React.FC<BudgetProgressRowProps> = ({
       : item.status === 'warning'
       ? theme.warning
       : theme.primary;
-
-  const fillWidth = `${Math.min(100, Math.round(item.ratio * 100))}%` as `${number}%`;
 
   return (
     <Pressable
@@ -63,9 +62,13 @@ export const BudgetProgressRow: React.FC<BudgetProgressRowProps> = ({
         </Text>
       </View>
 
-      <View style={[styles.track, { backgroundColor: theme.surfaceElevated }]}>
-        <View style={[styles.fill, { width: fillWidth, backgroundColor: barColor }]} />
-      </View>
+      <AnimatedProgressBar
+        progress={item.ratio}
+        trackColor={theme.surfaceElevated}
+        fillColor={barColor}
+        height={8}
+        delay={120}
+      />
 
       <View style={styles.bottomRow}>
         <Text style={[styles.pctText, { color: barColor }]}>

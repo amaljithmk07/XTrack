@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
   Linking,
   Modal,
   Platform,
@@ -11,6 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { FadeSlideView } from '../components/Motion';
 import { PasscodeSetupModal } from '../components/PasscodeSetupModal';
 import {
   CURRENCIES,
@@ -38,6 +40,22 @@ interface SwitchPillProps {
 
 const SwitchPill: React.FC<SwitchPillProps> = ({ checked, disabled, onToggle }) => {
   const { theme } = useExpenses();
+  const slideAnim = useRef(new Animated.Value(checked ? 1 : 0)).current;
+
+  useEffect(() => {
+    Animated.spring(slideAnim, {
+      toValue: checked ? 1 : 0,
+      friction: 7,
+      tension: 120,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [checked, slideAnim]);
+
+  const translateX = slideAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 20],
+  });
+
   return (
     <Pressable
       disabled={disabled}
@@ -49,15 +67,17 @@ const SwitchPill: React.FC<SwitchPillProps> = ({ checked, disabled, onToggle }) 
         {
           backgroundColor: checked ? theme.primary : theme.surfaceElevated,
           borderColor: checked ? theme.primary : theme.border,
-          justifyContent: checked ? 'flex-end' : 'flex-start',
           opacity: disabled ? 0.5 : 1,
         },
       ]}
     >
-      <View
+      <Animated.View
         style={[
           styles.switchThumb,
-          { backgroundColor: checked ? '#FFFFFF' : theme.textMuted },
+          {
+            backgroundColor: checked ? '#FFFFFF' : theme.textMuted,
+            transform: [{ translateX }],
+          },
         ]}
       />
     </Pressable>
@@ -211,7 +231,7 @@ export const SettingsScreen: React.FC = () => {
       </View>
 
       {/* PREFERENCES */}
-      <View style={styles.groupWrap}>
+      <FadeSlideView delay={30} style={styles.groupWrap}>
         <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>PREFERENCES</Text>
         <View
           style={[
@@ -334,10 +354,10 @@ export const SettingsScreen: React.FC = () => {
             </View>
           </View>
         </View>
-      </View>
+      </FadeSlideView>
 
       {/* VAULT SECURITY */}
-      <View style={styles.groupWrap}>
+      <FadeSlideView delay={80} style={styles.groupWrap}>
         <View style={styles.groupHeaderRow}>
           <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>VAULT SECURITY</Text>
           <View
@@ -479,10 +499,10 @@ export const SettingsScreen: React.FC = () => {
             </>
           )}
         </View>
-      </View>
+      </FadeSlideView>
 
       {/* CATEGORIES & BACKUP */}
-      <View style={styles.groupWrap}>
+      <FadeSlideView delay={130} style={styles.groupWrap}>
         <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>
           CATEGORIES & BACKUP
         </Text>
@@ -640,7 +660,7 @@ export const SettingsScreen: React.FC = () => {
             </Pressable>
           )}
         </View>
-      </View>
+      </FadeSlideView>
 
       {/* DANGER ZONE */}
       <Pressable

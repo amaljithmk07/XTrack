@@ -3,6 +3,7 @@ import React, { useMemo } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MetallicCard } from '../components/MetallicCard';
 import { MonthSelector } from '../components/MonthSelector';
+import { AnimatedProgressBar, FadeSlideView, ScalePressable } from '../components/Motion';
 import { SalaryCoachCard } from '../components/SalaryCoachCard';
 import { TransactionRow } from '../components/TransactionRow';
 import { ANDROID_APK_SIZE, ANDROID_APK_URL, ANDROID_APK_VERSION } from '../constants/links';
@@ -90,7 +91,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       : summary.income > 0
       ? Math.max(0, Math.min(1, summary.net / summary.income))
       : 0;
-  const heroFill = `${Math.round(heroProgressRatio * 100)}%` as `${number}%`;
 
   const handleDelete = (tx: Transaction) => {
     confirmAction(
@@ -124,71 +124,73 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       />
 
       {/* Cobalt Hero Balance Card */}
-      <MetallicCard style={styles.heroCard} borderRadius={12}>
-        <View style={styles.heroTop}>
-          <Text style={[styles.heroLabel, { color: theme.heroSubtle }]}>
-            LEFT THIS MONTH
-          </Text>
-          {salaryAnalysis.daysLeftInMonth > 0 && salaryAnalysis.income > 0 && (
-            <View style={[styles.safePill, { backgroundColor: theme.incomeSoft }]}>
-              <Text style={[styles.safePillText, { color: theme.incomeBadgeText }]}>
-                Safe: {formatCurrency(salaryAnalysis.safeDailySpend, currency)}/day
+      <FadeSlideView delay={20}>
+        <MetallicCard style={styles.heroCard} borderRadius={12}>
+          <View style={styles.heroTop}>
+            <Text style={[styles.heroLabel, { color: theme.heroSubtle }]}>
+              LEFT THIS MONTH
+            </Text>
+            {salaryAnalysis.daysLeftInMonth > 0 && salaryAnalysis.income > 0 && (
+              <View style={[styles.safePill, { backgroundColor: theme.incomeSoft }]}>
+                <Text style={[styles.safePillText, { color: theme.incomeBadgeText }]}>
+                  Safe: {formatCurrency(salaryAnalysis.safeDailySpend, currency)}/day
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.balanceGroup}>
+            <Text style={[styles.heroBalance, { color: theme.heroText }]}>
+              {formatCurrency(summary.net, currency, true)}
+            </Text>
+            <AnimatedProgressBar
+              progress={heroProgressRatio}
+              trackColor={theme.heroContainer}
+              fillColor="#97F5CC"
+              height={6}
+              delay={100}
+            />
+          </View>
+
+          <View style={[styles.cashflowGrid, { backgroundColor: theme.heroContainer }]}>
+            <View style={styles.cashflowCol}>
+              <Text style={[styles.cashflowCaption, { color: theme.heroSubtle }]}>
+                Income
+              </Text>
+              <Text style={[styles.cashflowAmount, { color: theme.heroText }]}>
+                {formatCurrency(summary.income, currency)}
+              </Text>
+            </View>
+
+            <View style={styles.cashflowCol}>
+              <Text style={[styles.cashflowCaption, { color: theme.heroSubtle }]}>
+                {summary.income > 0 ? `Spent (${spentPct}%)` : 'Spent'}
+              </Text>
+              <Text style={[styles.cashflowAmount, { color: theme.heroText }]}>
+                {formatCurrency(summary.expense, currency)}
+              </Text>
+            </View>
+          </View>
+
+          {overallBudget > 0 && (
+            <View style={styles.budgetRow}>
+              <Text style={[styles.budgetSubText, { color: theme.heroSubtle }]}>
+                Monthly limit: {formatCurrency(summary.expense, currency)} /{' '}
+                {formatCurrency(overallBudget, currency)}
               </Text>
             </View>
           )}
-        </View>
-
-        <View style={styles.balanceGroup}>
-          <Text style={[styles.heroBalance, { color: theme.heroText }]}>
-            {formatCurrency(summary.net, currency, true)}
-          </Text>
-          <View style={[styles.heroTrack, { backgroundColor: theme.heroContainer }]}>
-            <View
-              style={[
-                styles.heroTrackFill,
-                { width: heroFill, backgroundColor: '#97F5CC' },
-              ]}
-            />
-          </View>
-        </View>
-
-        <View style={[styles.cashflowGrid, { backgroundColor: theme.heroContainer }]}>
-          <View style={styles.cashflowCol}>
-            <Text style={[styles.cashflowCaption, { color: theme.heroSubtle }]}>
-              Income
-            </Text>
-            <Text style={[styles.cashflowAmount, { color: theme.heroText }]}>
-              {formatCurrency(summary.income, currency)}
-            </Text>
-          </View>
-
-          <View style={styles.cashflowCol}>
-            <Text style={[styles.cashflowCaption, { color: theme.heroSubtle }]}>
-              {summary.income > 0 ? `Spent (${spentPct}%)` : 'Spent'}
-            </Text>
-            <Text style={[styles.cashflowAmount, { color: theme.heroText }]}>
-              {formatCurrency(summary.expense, currency)}
-            </Text>
-          </View>
-        </View>
-
-        {overallBudget > 0 && (
-          <View style={styles.budgetRow}>
-            <Text style={[styles.budgetSubText, { color: theme.heroSubtle }]}>
-              Monthly limit: {formatCurrency(summary.expense, currency)} /{' '}
-              {formatCurrency(overallBudget, currency)}
-            </Text>
-          </View>
-        )}
-      </MetallicCard>
+        </MetallicCard>
+      </FadeSlideView>
 
       {/* 3-Button Quick Action Strip */}
-      <View style={styles.quickStrip}>
-        <Pressable
+      <FadeSlideView delay={70} style={styles.quickStrip}>
+        <ScalePressable
+          containerStyle={{ flex: 1 }}
           onPress={onOpenAdd}
-          style={({ pressed }) => [
+          style={[
             styles.quickBtn,
-            { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.85 : 1 },
+            { backgroundColor: theme.surface, borderColor: theme.border },
           ]}
         >
           <MaterialCommunityIcons
@@ -197,41 +199,43 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             color={theme.isDark ? theme.primaryBright : theme.primary}
           />
           <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>Log Expense</Text>
-        </Pressable>
+        </ScalePressable>
 
-        <Pressable
+        <ScalePressable
+          containerStyle={{ flex: 1 }}
           onPress={onOpenAddSalary}
-          style={({ pressed }) => [
+          style={[
             styles.quickBtn,
-            { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.85 : 1 },
+            { backgroundColor: theme.surface, borderColor: theme.border },
           ]}
         >
           <MaterialCommunityIcons name="wallet-plus-outline" size={20} color={theme.income} />
           <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>Add Salary</Text>
-        </Pressable>
+        </ScalePressable>
 
-        <Pressable
+        <ScalePressable
+          containerStyle={{ flex: 1 }}
           onPress={() => onNavigateTab('emis')}
-          style={({ pressed }) => [
+          style={[
             styles.quickBtn,
-            { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.85 : 1 },
+            { backgroundColor: theme.surface, borderColor: theme.border },
           ]}
         >
           <MaterialCommunityIcons name="lightning-bolt" size={20} color={theme.warning} />
           <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>Smart EMI</Text>
-        </Pressable>
-      </View>
+        </ScalePressable>
+      </FadeSlideView>
 
       {/* 2-Column Bento: 50/30/20 Baseline + AI Coach */}
-      <View style={styles.bentoRow}>
-        <Pressable
+      <FadeSlideView delay={120} style={styles.bentoRow}>
+        <ScalePressable
+          containerStyle={{ flex: 1 }}
           onPress={() => onNavigateTab('analytics')}
-          style={({ pressed }) => [
+          style={[
             styles.bentoCard,
             {
               backgroundColor: theme.surface,
               borderColor: theme.border,
-              opacity: pressed ? 0.88 : 1,
             },
           ]}
         >
@@ -254,17 +258,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 : 'Log salary to analyze'}
             </Text>
           </View>
-        </Pressable>
+        </ScalePressable>
 
-        <Pressable
+        <ScalePressable
+          containerStyle={{ flex: 1 }}
           accessibilityLabel="Chat with XTrack AI Coach"
           onPress={onOpenAi}
-          style={({ pressed }) => [
+          style={[
             styles.bentoCard,
             {
               backgroundColor: theme.surfaceVariant,
               borderColor: theme.border,
-              opacity: pressed ? 0.88 : 1,
             },
           ]}
         >
@@ -293,8 +297,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 : 'Live spend & EMI coach'}
             </Text>
           </View>
-        </Pressable>
-      </View>
+        </ScalePressable>
+      </FadeSlideView>
 
       {/* Conditional Quick Setup Checklist (hidden once user logs salary + expense) */}
       {showQuickStart && (
@@ -401,10 +405,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       )}
 
       {/* Personalized Salary & Spend Advice */}
-      <SalaryCoachCard analysis={salaryAnalysis} compact />
+      <FadeSlideView delay={165}>
+        <SalaryCoachCard analysis={salaryAnalysis} compact />
+      </FadeSlideView>
 
       {/* Recent Activity */}
-      <View style={styles.section}>
+      <FadeSlideView delay={210} style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>
             Recent activity
@@ -466,7 +472,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             ))}
           </View>
         )}
-      </View>
+      </FadeSlideView>
 
       {Platform.OS === 'web' && (
         <Pressable

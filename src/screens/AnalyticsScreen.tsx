@@ -13,6 +13,7 @@ import { BudgetProgressRow } from '../components/BudgetProgressRow';
 import { DonutChart } from '../components/DonutChart';
 import { MonthlyBarChart } from '../components/MonthlyBarChart';
 import { MonthSelector } from '../components/MonthSelector';
+import { FadeSlideView } from '../components/Motion';
 import { SalaryCoachCard } from '../components/SalaryCoachCard';
 import { CURRENCIES } from '../constants/categories';
 import { useExpenses } from '../context/ExpenseContext';
@@ -196,7 +197,10 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
       <MonthSelector />
 
       {/* Category Breakdown Donut */}
-      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      <FadeSlideView
+        delay={40}
+        style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}
+      >
         <View style={styles.cardHeader}>
           <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>
             Category breakdown
@@ -259,21 +263,26 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
             centerLabel={chartType === 'expense' ? 'Total Spent' : 'Total Earned'}
           />
         )}
-      </View>
+      </FadeSlideView>
 
       {/* Full 50/30/20 Salary & Spend Analysis + Advice */}
-      <SalaryCoachCard analysis={salaryAnalysis} />
+      <FadeSlideView delay={90}>
+        <SalaryCoachCard analysis={salaryAnalysis} />
+      </FadeSlideView>
 
       {/* 6-Month Cashflow Trend */}
-      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      <FadeSlideView
+        delay={140}
+        style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}
+      >
         <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>
           6-month cashflow trend
         </Text>
         <MonthlyBarChart points={trendPoints} />
-      </View>
+      </FadeSlideView>
 
       {/* Category Budgets */}
-      <View style={styles.budgetSection}>
+      <FadeSlideView delay={180} style={styles.budgetSection}>
         <View style={styles.cardHeader}>
           <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>
             Category budgets
@@ -302,7 +311,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
             ))}
           </View>
         )}
-      </View>
+      </FadeSlideView>
 
       {/* Budget Editor Modal */}
       <Modal

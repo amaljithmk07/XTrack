@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { AddEmiModal } from '../components/AddEmiModal';
+import { AnimatedProgressBar, FadeSlideView, ScalePressable } from '../components/Motion';
 import { SheetHandle } from '../components/SheetHandle';
 import { SmartEmiMovesCard } from '../components/SmartEmiMovesCard';
 import { useExpenses } from '../context/ExpenseContext';
@@ -93,23 +94,20 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
               {formatCurrency(stats.totalMonthlyEmi, currency)} due/mo
             </Text>
           </View>
-          <Pressable
+          <ScalePressable
             onPress={() => {
               setEditingEmi(null);
               setEmiModalOpen(true);
             }}
-            style={({ pressed }) => [
-              styles.addBtn,
-              { backgroundColor: theme.primary, opacity: pressed ? 0.88 : 1 },
-            ]}
+            style={[styles.addBtn, { backgroundColor: theme.primary }]}
           >
             <MaterialCommunityIcons name="plus" size={16} color="#FFFFFF" />
             <Text style={styles.addBtnText}>Add Loan</Text>
-          </Pressable>
+          </ScalePressable>
         </View>
 
         {/* 2x2 EMI Stats Bento */}
-        <View style={styles.bentoGrid}>
+        <FadeSlideView delay={50} style={styles.bentoGrid}>
           <View
             style={[
               styles.bentoCell,
@@ -189,7 +187,7 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                 : 'No upcoming dues'}
             </Text>
           </View>
-        </View>
+        </FadeSlideView>
 
         {/* Live Overdue / Penalty Alert */}
         {stats.overdueCount > 0 && (
@@ -210,11 +208,13 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
         )}
 
         {/* Smart EMI Payoff Lab */}
-        <SmartEmiMovesCard
-          emis={data.emis}
-          monthlyIncome={monthSummary.income}
-          onAskAi={onAskAi}
-        />
+        <FadeSlideView delay={100}>
+          <SmartEmiMovesCard
+            emis={data.emis}
+            monthlyIncome={monthSummary.income}
+            onAskAi={onAskAi}
+          />
+        </FadeSlideView>
 
         {/* Active Loans Section */}
         <View style={styles.sectionHeader}>
@@ -246,9 +246,8 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
           </Pressable>
         ) : (
           <View style={styles.list}>
-            {data.emis.map((emi) => {
+            {data.emis.map((emi, idx) => {
               const summary = calculateEmiSummary(emi);
-              const fillPct = `${Math.min(100, Math.round(summary.progressRatio * 100))}%` as `${number}%`;
               const remainingCount = Math.max(0, emi.tenureMonths - emi.paidInstallments);
 
               const statusBadge = summary.isCompleted
@@ -267,8 +266,8 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                   : `${remainingCount} of ${emi.tenureMonths} left`;
 
               return (
+                <FadeSlideView key={emi.id} delay={130 + idx * 45}>
                 <Pressable
-                  key={emi.id}
                   onPress={() => {
                     setEditingEmi(emi);
                     setEmiModalOpen(true);
@@ -309,17 +308,13 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                     </Text>
                   </View>
 
-                  <View style={[styles.track, { backgroundColor: theme.surfaceElevated }]}>
-                    <View
-                      style={[
-                        styles.fill,
-                        {
-                          width: fillPct,
-                          backgroundColor: summary.isCompleted ? theme.income : theme.primary,
-                        },
-                      ]}
-                    />
-                  </View>
+                  <AnimatedProgressBar
+                    progress={summary.progressRatio}
+                    trackColor={theme.surfaceElevated}
+                    fillColor={summary.isCompleted ? theme.income : theme.primary}
+                    height={7}
+                    delay={160 + idx * 40}
+                  />
 
                   {!summary.isCompleted && summary.nextDueDateISO && (
                     <View
@@ -386,7 +381,8 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
 
                   <View style={styles.actionRow}>
                     {!summary.isCompleted && (
-                      <Pressable
+                      <ScalePressable
+                        containerStyle={{ flex: 1 }}
                         onPress={() => handlePayNext(emi)}
                         style={[
                           styles.payBtn,
@@ -404,10 +400,11 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                               )})`
                             : `Pay EMI #${emi.paidInstallments + 1}`}
                         </Text>
-                      </Pressable>
+                      </ScalePressable>
                     )}
 
-                    <Pressable
+                    <ScalePressable
+                      containerStyle={{ flex: 1 }}
                       onPress={() => setScheduleEmi(emi)}
                       style={[
                         styles.secondaryBtn,
@@ -417,7 +414,7 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                       <Text style={[styles.secondaryBtnText, { color: theme.textPrimary }]}>
                         Schedule
                       </Text>
-                    </Pressable>
+                    </ScalePressable>
 
                     <Pressable
                       hitSlop={8}
@@ -442,6 +439,7 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                     </Pressable>
                   </View>
                 </Pressable>
+                </FadeSlideView>
               );
             })}
           </View>

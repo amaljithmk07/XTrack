@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { MonthSelector } from '../components/MonthSelector';
+import { FadeSlideView, ScalePressable } from '../components/Motion';
 import { TransactionRow } from '../components/TransactionRow';
 import { useExpenses } from '../context/ExpenseContext';
 import { Transaction, TransactionType } from '../types/expense';
@@ -143,26 +144,26 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
               Activity ledger
             </Text>
           </View>
-          <Pressable
+          <ScalePressable
             onPress={handleExport}
-            style={({ pressed }) => [
+            style={[
               styles.exportBtn,
               {
                 backgroundColor: theme.surface,
                 borderColor: theme.border,
-                opacity: pressed ? 0.8 : 1,
               },
             ]}
           >
             <MaterialCommunityIcons name="download-outline" size={15} color={theme.textPrimary} />
             <Text style={[styles.exportBtnText, { color: theme.textPrimary }]}>Export CSV</Text>
-          </Pressable>
+          </ScalePressable>
         </View>
 
         <MonthSelector />
 
         {/* 3-Column Precision Ledger Cashflow Strip */}
-        <View
+        <FadeSlideView
+          delay={50}
           style={[
             styles.cashflowStrip,
             { backgroundColor: theme.surface, borderColor: theme.border },
@@ -186,7 +187,7 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
               {formatCurrency(monthSummary.net, currency, true)}
             </Text>
           </View>
-        </View>
+        </FadeSlideView>
 
         {/* Search + Category Tune Button */}
         <View style={styles.searchRow}>
@@ -420,13 +421,13 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
             <Text style={[styles.emptySub, { color: theme.textSecondary }]}>
               Every salary, expense, or EMI payment you record appears here grouped by day.
             </Text>
-            <Pressable
+            <ScalePressable
               onPress={onOpenAdd}
               style={[styles.emptyCta, { backgroundColor: theme.primary }]}
             >
               <MaterialCommunityIcons name="plus" size={16} color="#FFFFFF" />
               <Text style={styles.emptyCtaText}>Add Entry</Text>
-            </Pressable>
+            </ScalePressable>
           </View>
         }
       />

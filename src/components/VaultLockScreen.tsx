@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
   Platform,
   Pressable,
   StyleSheet,
@@ -11,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useExpenses } from '../context/ExpenseContext';
 import { getBiometricCapability } from '../utils/security';
+import { FadeSlideView, ScalePressable } from './Motion';
 
 const KEYPAD_ROWS = [
   ['1', '2', '3'],
@@ -38,7 +40,19 @@ export const VaultLockScreen: React.FC = () => {
   const [canUseBiometrics, setCanUseBiometrics] = useState(false);
 
   const promptedRef = useRef(false);
+  const shakeAnim = useRef(new Animated.Value(0)).current;
   const isPinMode = data.settings.passcodeMode === 'pin';
+
+  const triggerShake = () => {
+    shakeAnim.setValue(0);
+    Animated.sequence([
+      Animated.timing(shakeAnim, { toValue: -9, duration: 55, useNativeDriver: Platform.OS !== 'web' }),
+      Animated.timing(shakeAnim, { toValue: 9, duration: 55, useNativeDriver: Platform.OS !== 'web' }),
+      Animated.timing(shakeAnim, { toValue: -6, duration: 55, useNativeDriver: Platform.OS !== 'web' }),
+      Animated.timing(shakeAnim, { toValue: 6, duration: 55, useNativeDriver: Platform.OS !== 'web' }),
+      Animated.timing(shakeAnim, { toValue: 0, duration: 50, useNativeDriver: Platform.OS !== 'web' }),
+    ]).start();
+  };
 
   useEffect(() => {
     let active = true;
@@ -96,6 +110,7 @@ export const VaultLockScreen: React.FC = () => {
     const nextAttempts = failedAttempts + 1;
     setFailedAttempts(nextAttempts);
     setEntry('');
+    triggerShake();
 
     if (nextAttempts >= 5) {
       const waitMs = 30_000;
@@ -165,7 +180,7 @@ export const VaultLockScreen: React.FC = () => {
       </View>
 
       {/* Center Lock Entry */}
-      <View style={styles.centerBlock}>
+      <FadeSlideView style={styles.centerBlock}>
         <View
           style={[
             styles.shieldOuter,
@@ -196,7 +211,7 @@ export const VaultLockScreen: React.FC = () => {
         )}
 
         {isPinMode ? (
-          <View style={styles.pinWrap}>
+          <Animated.View style={[styles.pinWrap, { transform: [{ translateX: shakeAnim }] }]}>
             {/* PIN Dots */}
             <View style={styles.dotsRow}>
               {Array.from({ length: Math.max(4, entry.length) }).map((_, i) => {
@@ -209,6 +224,7 @@ export const VaultLockScreen: React.FC = () => {
                       {
                         backgroundColor: filled ? theme.primary : theme.surface,
                         borderColor: filled ? theme.primary : theme.border,
+                        transform: [{ scale: filled ? 1.12 : 1 }],
                       },
                     ]}
                   />
@@ -221,14 +237,16 @@ export const VaultLockScreen: React.FC = () => {
               {KEYPAD_ROWS.map((row, idx) => (
                 <View key={idx} style={styles.keyRow}>
                   {row.map((digit) => (
-                    <Pressable
+                    <ScalePressable
                       key={digit}
+                      scaleTo={0.91}
+                      containerStyle={{ flex: 1 }}
                       disabled={inCooldown}
                       onPress={() => handleDigitPress(digit)}
-                      style={({ pressed }) => [
+                      style={[
                         styles.keyBtn,
                         {
-                          backgroundColor: pressed ? theme.surfaceLow : theme.surface,
+                          backgroundColor: theme.surface,
                           borderColor: theme.border,
                           opacity: inCooldown ? 0.45 : 1,
                         },
@@ -237,22 +255,23 @@ export const VaultLockScreen: React.FC = () => {
                       <Text style={[styles.keyText, { color: theme.textPrimary }]}>
                         {digit}
                       </Text>
-                    </Pressable>
+                    </ScalePressable>
                   ))}
                 </View>
               ))}
 
               <View style={styles.keyRow}>
-                <Pressable
+                <ScalePressable
+                  scaleTo={0.91}
+                  containerStyle={{ flex: 1 }}
                   disabled={!canUseBiometrics}
                   onPress={handleBiometricPress}
                   accessibilityLabel={`Unlock with ${biometricLabel}`}
-                  style={({ pressed }) => [
+                  style={[
                     styles.keyBtn,
                     {
                       backgroundColor: canUseBiometrics ? theme.surfaceVariant : 'transparent',
                       borderColor: canUseBiometrics ? theme.border : 'transparent',
-                      opacity: pressed ? 0.75 : 1,
                     },
                   ]}
                 >
@@ -263,30 +282,34 @@ export const VaultLockScreen: React.FC = () => {
                       color={primaryTone}
                     />
                   )}
-                </Pressable>
+                </ScalePressable>
 
-                <Pressable
+                <ScalePressable
+                  scaleTo={0.91}
+                  containerStyle={{ flex: 1 }}
                   disabled={inCooldown}
                   onPress={() => handleDigitPress('0')}
-                  style={({ pressed }) => [
+                  style={[
                     styles.keyBtn,
                     {
-                      backgroundColor: pressed ? theme.surfaceLow : theme.surface,
+                      backgroundColor: theme.surface,
                       borderColor: theme.border,
                       opacity: inCooldown ? 0.45 : 1,
                     },
                   ]}
                 >
                   <Text style={[styles.keyText, { color: theme.textPrimary }]}>0</Text>
-                </Pressable>
+                </ScalePressable>
 
-                <Pressable
+                <ScalePressable
+                  scaleTo={0.91}
+                  containerStyle={{ flex: 1 }}
                   accessibilityLabel="Delete digit"
                   onPress={() => setEntry((prev) => prev.slice(0, -1))}
-                  style={({ pressed }) => [
+                  style={[
                     styles.keyBtn,
                     {
-                      backgroundColor: pressed ? theme.surfaceElevated : theme.surfaceLow,
+                      backgroundColor: theme.surfaceLow,
                       borderColor: theme.border,
                     },
                   ]}
@@ -296,11 +319,13 @@ export const VaultLockScreen: React.FC = () => {
                     size={22}
                     color={theme.textSecondary}
                   />
-                </Pressable>
+                </ScalePressable>
               </View>
             </View>
 
-            <Pressable
+            <ScalePressable
+              scaleTo={0.96}
+              containerStyle={{ width: '100%' }}
               disabled={inCooldown || entry.length < 4}
               onPress={() => void handleSubmit(entry)}
               style={[
@@ -326,10 +351,10 @@ export const VaultLockScreen: React.FC = () => {
               >
                 Unlock Vault
               </Text>
-            </Pressable>
-          </View>
+            </ScalePressable>
+          </Animated.View>
         ) : (
-          <View style={styles.passwordWrap}>
+          <Animated.View style={[styles.passwordWrap, { transform: [{ translateX: shakeAnim }] }]}>
             <View
               style={[
                 styles.pwInputBox,
@@ -402,9 +427,9 @@ export const VaultLockScreen: React.FC = () => {
                 </Text>
               </Pressable>
             )}
-          </View>
+          </Animated.View>
         )}
-      </View>
+      </FadeSlideView>
 
       {/* Footer Note */}
       <View style={styles.footer}>

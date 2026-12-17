@@ -23,6 +23,7 @@ import { calculateAggregateEmiStats } from '../utils/emi';
 import { calculateMonthlySummary } from '../utils/finance';
 import { formatCurrency, formatMonthLabel } from '../utils/format';
 import { askAiCoachWithLiveGemini } from '../utils/geminiClient';
+import { FadeSlideView, PulseDot, ScalePressable } from './Motion';
 import { SheetHandle } from './SheetHandle';
 
 interface AiCoachModalProps {
@@ -206,11 +207,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
             </View>
 
             <View style={[styles.geminiBadge, { backgroundColor: theme.incomeSoft }]}>
-              <MaterialCommunityIcons
-                name="creation"
-                size={13}
-                color={theme.incomeBadgeText}
-              />
+              <PulseDot color={theme.incomeBadgeText} size={6} />
               <Text style={[styles.geminiBadgeText, { color: theme.incomeBadgeText }]}>
                 Live Gemini
               </Text>
@@ -244,8 +241,10 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
             {messages.map((msg) => {
               const isUser = msg.role === 'user';
               return (
-                <View
+                <FadeSlideView
                   key={msg.id}
+                  duration={210}
+                  offset={10}
                   style={[
                     styles.bubbleWrap,
                     isUser ? styles.userAlign : styles.botAlign,
@@ -368,7 +367,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                       ))}
                     </ScrollView>
                   )}
-                </View>
+                </FadeSlideView>
               );
             })}
 
@@ -434,8 +433,9 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                   },
                 ]}
               />
-              <Pressable
+              <ScalePressable
                 accessibilityLabel="Send message to XTrack AI"
+                scaleTo={0.9}
                 disabled={isThinking}
                 onPress={() => void sendPrompt(input)}
                 style={[
@@ -444,7 +444,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                 ]}
               >
                 <MaterialCommunityIcons name="arrow-up" size={20} color="#FFFFFF" />
-              </Pressable>
+              </ScalePressable>
             </View>
           </View>
         </View>

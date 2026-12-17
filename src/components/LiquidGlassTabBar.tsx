@@ -4,6 +4,7 @@ import React, { ComponentRef, RefObject } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useExpenses } from '../context/ExpenseContext';
+import { ScalePressable } from './Motion';
 
 export interface GlassTabItem<K extends string> {
   key: K;
@@ -72,16 +73,17 @@ export function LiquidGlassTabBar<K extends string>({
           {items.map((item) => {
             const active = item.key === activeKey;
             return (
-              <Pressable
+              <ScalePressable
                 key={item.key}
+                scaleTo={0.93}
+                containerStyle={styles.tabFlex}
                 onPress={() => onSelect(item.key)}
-                style={({ pressed }) => [
+                style={[
                   styles.tabBtn,
                   active && {
                     backgroundColor: theme.glassActivePill,
                     borderColor: theme.glassActiveBorder,
                   },
-                  pressed && { transform: [{ scale: 0.95 }] },
                 ]}
               >
                 <MaterialCommunityIcons
@@ -101,22 +103,22 @@ export function LiquidGlassTabBar<K extends string>({
                 >
                   {item.label}
                 </Text>
-              </Pressable>
+              </ScalePressable>
             );
           })}
         </View>
       </View>
 
       {/* Detached Quick-Add Cobalt Orb */}
-      <Pressable
+      <ScalePressable
         accessibilityLabel="Add transaction"
+        scaleTo={0.9}
         onPress={onPressAdd}
-        style={({ pressed }) => [
+        style={[
           styles.orbWrap,
           {
             borderColor: theme.heroBorder,
             backgroundColor: theme.primary,
-            transform: [{ scale: pressed ? 0.92 : 1 }],
           },
         ]}
       >
@@ -136,7 +138,7 @@ export function LiquidGlassTabBar<K extends string>({
           size={24}
           color="#FFFFFF"
         />
-      </Pressable>
+      </ScalePressable>
     </View>
   );
 }
@@ -171,8 +173,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     gap: 3,
   },
-  tabBtn: {
+  tabFlex: {
     flex: 1,
+  },
+  tabBtn: {
     height: 48,
     borderRadius: 999,
     borderCurve: 'continuous',

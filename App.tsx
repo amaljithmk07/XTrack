@@ -16,6 +16,7 @@ import { AddTransactionModal } from './src/components/AddTransactionModal';
 import { AiCoachModal } from './src/components/AiCoachModal';
 import { AppFlowModal } from './src/components/AppFlowModal';
 import { GlassTabItem, LiquidGlassTabBar } from './src/components/LiquidGlassTabBar';
+import { FadeSlideView, PulseDot } from './src/components/Motion';
 import { UpdateBanner } from './src/components/UpdateBanner';
 import { VaultLockScreen } from './src/components/VaultLockScreen';
 import { ExpenseProvider, useExpenses } from './src/context/ExpenseContext';
@@ -218,7 +219,7 @@ const AppShell: React.FC = () => {
                 </Text>
               </View>
             ) : (
-              <>
+              <FadeSlideView key={activeTab} duration={210} offset={8} style={styles.body}>
                 {activeTab === 'home' && (
                   <HomeScreen
                     onOpenAdd={() => openNewModal('expense')}
@@ -253,7 +254,7 @@ const AppShell: React.FC = () => {
                   />
                 )}
                 {activeTab === 'settings' && <SettingsScreen />}
-              </>
+              </FadeSlideView>
             )}
           </View>
         </BlurTargetView>
@@ -318,6 +319,7 @@ const AppShell: React.FC = () => {
                   color={theme.isDark ? theme.primaryBright : theme.primary}
                 />
                 <Text style={[styles.aiHeaderText, { color: theme.textSecondary }]}>AI</Text>
+                <PulseDot color={theme.income} size={6} />
               </Pressable>
               <Pressable
                 accessibilityLabel="Currency and settings"
