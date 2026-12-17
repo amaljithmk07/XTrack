@@ -3,6 +3,7 @@ import { DEFAULT_CATEGORIES } from '../constants/categories';
 import { Budget, EmiLoan, Transaction } from '../types/expense';
 import { analyzeSalaryAndSpend } from '../utils/advisor';
 import { parseCsvToTransactions, transactionsToCsv } from '../utils/csv';
+import { generateAiCoachReply } from '../utils/aiCoach';
 import {
   advanceEmiDueDate,
   buildSmartEmiPlan,
@@ -10,7 +11,9 @@ import {
   calculateEmiSummary,
   calculateMonthlyEmi,
   generateAmortizationSchedule,
+  simulateRolloverCascade,
   simulateSmartEmiPayoff,
+  simulateStepUpEmiPayoff,
 } from '../utils/emi';
 import {
   calculateBudgetProgress,
@@ -494,7 +497,7 @@ describe('smart EMI payoff simulator & strategy', () => {
 
   test('ranks highest interest loan for avalanche and handles zero-cost EMIs', () => {
     const starter = buildSmartEmiPlan([], 50000, 'INR');
-    expect(starter.moves).toHaveLength(4);
+    expect(starter.moves).toHaveLength(6);
 
     const lowRateSmall: EmiLoan = {
       id: 'emi-a',
@@ -596,5 +599,64 @@ describe('smart EMI payoff simulator & strategy', () => {
     expect(agg.nextUpcomingDue?.dueDateISO).toBe('2026-12-05');
 
     expect(advanceEmiDueDate('2026-12-05', 5)).toBe('2027-01-05');
+  });
+
+  test('computes step-up payoff, rollover cascade (hold 1 & double another), and AI chatbot replies', () => {
+    const smallLoan: EmiLoan = {
+      id: 'emi-short',
+      name: 'Bike EMI',
+      principal: 60000,
+      annualInterestRate: 10,
+      tenureMonths: 12,
+      paidInstallments: 6,
+      startDateISO: '2026-06-05',
+      dueDayOfMonth: 5,
+      createdAt: '2026-06-05T09:00:00.000Z',
+    };
+    const bigLoan: EmiLoan = {
+      id: 'emi-long',
+      name: 'Home Loan',
+      principal: 3000000,
+      annualInterestRate: 9,
+      tenureMonths: 228,
+      paidInstallments: 0,
+      startDateISO: '2026-12-05',
+      dueDayOfMonth: 5,
+      createdAt: '2026-12-05T09:00:00.000Z',
+    };
+
+    const stepUp = simulateStepUpEmiPayoff(bigLoan, 5);
+    expect(stepUp.monthsSaved).toBeGreaterThan(60);
+    expect(stepUp.interestSaved).toBeGreaterThan(800000);
+
+    const cascade = simulateRolloverCascade([smallLoan, bigLoan]);
+    expect(cascade).not.toBeNull();
+    expect(cascade?.closeFirstLoan.id).toBe('emi-short');
+    expect(cascade?.doubleTargetLoan.id).toBe('emi-long');
+    expect(cascade?.targetMonthsSaved).toBeGreaterThan(10);
+
+    const reply = generateAiCoachReply(
+      'Can I hold one EMI and pay double another EMI?',
+      {
+        transactions: [],
+        categories: DEFAULT_CATEGORIES,
+        budgets: [],
+        emis: [smallLoan, bigLoan],
+        settings: {
+          currency: 'INR',
+          themeMode: 'dark',
+          overallMonthlyBudget: 0,
+          initialized: true,
+          lockEnabled: false,
+          biometricsEnabled: false,
+          lockOnBackground: false,
+          passcodeMode: 'pin',
+        },
+      },
+      '2026-12'
+    );
+    expect(reply.text).toContain('Bike EMI');
+    expect(reply.text).toContain('Home Loan');
+    expect(reply.highlights?.length).toBeGreaterThan(0);
   });
 });

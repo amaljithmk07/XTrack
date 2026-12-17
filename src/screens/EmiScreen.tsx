@@ -23,7 +23,11 @@ import {
 import { calculateMonthlySummary } from '../utils/finance';
 import { formatCurrency } from '../utils/format';
 
-export const EmiScreen: React.FC = () => {
+interface EmiScreenProps {
+  onAskAi?: (prompt?: string) => void;
+}
+
+export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
   const { data, selectedMonth, theme, payNextEmiInstallment, deleteEmi } = useExpenses();
   const currency = data.settings.currency;
 
@@ -447,7 +451,11 @@ export const EmiScreen: React.FC = () => {
           </View>
         )}
 
-        <SmartEmiMovesCard emis={data.emis} monthlyIncome={monthSummary.income} />
+        <SmartEmiMovesCard
+          emis={data.emis}
+          monthlyIncome={monthSummary.income}
+          onAskAi={onAskAi}
+        />
       </ScrollView>
 
       <AddEmiModal

@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddTransactionModal } from './src/components/AddTransactionModal';
+import { AiCoachModal } from './src/components/AiCoachModal';
 import { AppFlowModal } from './src/components/AppFlowModal';
 import { GlassTabItem, LiquidGlassTabBar } from './src/components/LiquidGlassTabBar';
 import { UpdateBanner } from './src/components/UpdateBanner';
@@ -85,6 +86,8 @@ const AppShell: React.FC = () => {
   const [presetType, setPresetType] = useState<TransactionType>('expense');
   const [presetCategoryId, setPresetCategoryId] = useState<string | undefined>(undefined);
   const [flowGuideVisible, setFlowGuideVisible] = useState(false);
+  const [aiModalVisible, setAiModalVisible] = useState(false);
+  const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
   const [availableUpdate, setAvailableUpdate] = useState<ReleaseManifest | null>(null);
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
   const lastUpdateCheckRef = useRef<number>(0);
@@ -232,7 +235,14 @@ const AppShell: React.FC = () => {
                     onEditTransaction={openEditModal}
                   />
                 )}
-                {activeTab === 'emis' && <EmiScreen />}
+                {activeTab === 'emis' && (
+                  <EmiScreen
+                    onAskAi={(prompt) => {
+                      setAiInitialPrompt(prompt ?? null);
+                      setAiModalVisible(true);
+                    }}
+                  />
+                )}
                 {activeTab === 'analytics' && (
                   <AnalyticsScreen
                     onOpenAddSalary={() => openNewModal('income', 'inc-salary')}
@@ -290,6 +300,24 @@ const AppShell: React.FC = () => {
             </View>
 
             <View style={styles.headerRight}>
+              <Pressable
+                accessibilityLabel="Open XTrack AI Coach"
+                onPress={() => {
+                  setAiInitialPrompt(null);
+                  setAiModalVisible(true);
+                }}
+                style={[
+                  styles.aiHeaderBtn,
+                  { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name="robot-happy-outline"
+                  size={15}
+                  color={theme.primaryBright}
+                />
+                <Text style={[styles.aiHeaderText, { color: theme.primaryBright }]}>AI</Text>
+              </Pressable>
               <Pressable
                 accessibilityLabel="How XTrack works"
                 onPress={() => setFlowGuideVisible(true)}
@@ -369,6 +397,18 @@ const AppShell: React.FC = () => {
         onQuickAddSalary={() => openNewModal('income', 'inc-salary')}
         onQuickAddExpense={() => openNewModal('expense')}
         onNavigateTab={(tab) => setActiveTab(tab)}
+      />
+
+      <AiCoachModal
+        visible={aiModalVisible}
+        initialPrompt={aiInitialPrompt}
+        onClose={() => {
+          setAiModalVisible(false);
+          setAiInitialPrompt(null);
+        }}
+        onNavigateTab={(tab) => setActiveTab(tab)}
+        onQuickAddSalary={() => openNewModal('income', 'inc-salary')}
+        onQuickAddExpense={() => openNewModal('expense')}
       />
     </View>
   );
@@ -472,6 +512,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  aiHeaderBtn: {
+    height: 32,
+    paddingHorizontal: 9,
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  aiHeaderText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    letterSpacing: 0.4,
   },
   vaultText: {
     fontSize: 11,

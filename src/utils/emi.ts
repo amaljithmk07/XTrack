@@ -386,17 +386,181 @@ export interface SmartEmiMove {
   title: string;
   detail: string;
   tone: 'gold' | 'green' | 'amber';
-  icon: 'lightning-bolt' | 'trending-down' | 'shield-check-outline' | 'cash-fast' | 'piggy-bank-outline';
+  icon:
+    | 'lightning-bolt'
+    | 'trending-down'
+    | 'shield-check-outline'
+    | 'cash-fast'
+    | 'piggy-bank-outline'
+    | 'layers-triple-outline'
+    | 'percent-outline';
+}
+
+export interface RolloverCascadeResult {
+  closeFirstLoan: EmiLoan;
+  doubleTargetLoan: EmiLoan;
+  monthsUntilRollover: number;
+  freedMonthlyEmi: number;
+  targetMonthsSaved: number;
+  targetInterestSaved: number;
 }
 
 export interface SmartEmiPlan {
   avalancheTarget: EmiLoan | null;
   snowballTarget: EmiLoan | null;
+  rolloverCascade: RolloverCascadeResult | null;
   allZeroCost: boolean;
   recommendedExtraMonthly: number;
   targetInterestSaved: number;
   targetMonthsSaved: number;
   moves: SmartEmiMove[];
+}
+
+/**
+ * Simulates increasing the EMI payment by annualStepUpPct every 12 months
+ * (ideal for 10-30 year loans aligned with annual salary increments).
+ */
+export function simulateStepUpEmiPayoff(
+  emi: EmiLoan,
+  annualStepUpPct: number = 5
+): EmiPrepaymentSimulation {
+  const summary = calculateEmiSummary(emi);
+  const origMonths = summary.remainingInstallments;
+  const origInterest = summary.remainingInterest;
+
+  if (summary.isCompleted || summary.remainingBalance <= 0 || origMonths <= 0) {
+    return {
+      originalRemainingMonths: 0,
+      newRemainingMonths: 0,
+      monthsSaved: 0,
+      originalRemainingInterest: 0,
+      newRemainingInterest: 0,
+      interestSaved: 0,
+      firstMonthPrincipalSharePct: 100,
+    };
+  }
+
+  const stepRate = Math.max(0, annualStepUpPct) / 100;
+  const monthlyRate = emi.annualInterestRate > 0 ? emi.annualInterestRate / 12 / 100 : 0;
+  const firstInt = summary.remainingBalance * monthlyRate;
+  const firstPrin = Math.max(0, summary.monthlyEmi - firstInt);
+  const firstMonthPrincipalSharePct =
+    summary.monthlyEmi > 0
+      ? Math.min(100, Math.max(0, Math.round((firstPrin / summary.monthlyEmi) * 100)))
+      : 100;
+
+  let balance = summary.remainingBalance;
+  let newMonths = 0;
+  let newInterest = 0;
+  let currentPayment = summary.monthlyEmi;
+  const maxSteps = Math.max(origMonths + 12, 600);
+
+  while (balance > 0.01 && newMonths < maxSteps) {
+    if (newMonths > 0 && newMonths % 12 === 0 && stepRate > 0) {
+      currentPayment = Math.round(currentPayment * (1 + stepRate) * 100) / 100;
+    }
+    const interest = Math.round(balance * monthlyRate * 100) / 100;
+    let principalPart = Math.round((currentPayment - interest) * 100) / 100;
+    if (principalPart <= 0) break;
+    if (principalPart > balance) principalPart = balance;
+    newInterest += interest;
+    balance = Math.max(0, Math.round((balance - principalPart) * 100) / 100);
+    newMonths += 1;
+  }
+
+  const roundedNewInterest = Math.round(newInterest * 100) / 100;
+  return {
+    originalRemainingMonths: origMonths,
+    newRemainingMonths: newMonths,
+    monthsSaved: Math.max(0, origMonths - newMonths),
+    originalRemainingInterest: origInterest,
+    newRemainingInterest: roundedNewInterest,
+    interestSaved: Math.max(0, Math.round((origInterest - roundedNewInterest) * 100) / 100),
+    firstMonthPrincipalSharePct,
+  };
+}
+
+/**
+ * Simulates the "Finish 1 EMI -> Roll & Double Into Highest-Rate EMI" cascade
+ * when at least two active loans exist.
+ */
+export function simulateRolloverCascade(emis: EmiLoan[]): RolloverCascadeResult | null {
+  const active = emis
+    .map((emi) => ({ emi, summary: calculateEmiSummary(emi) }))
+    .filter((x) => !x.summary.isCompleted && x.summary.remainingBalance > 0);
+
+  if (active.length < 2) return null;
+
+  const sortedByRate = [...active]
+    .filter((x) => x.emi.annualInterestRate > 0)
+    .sort((a, b) => b.emi.annualInterestRate - a.emi.annualInterestRate);
+
+  let selectedPair: {
+    closeFirst: (typeof active)[number];
+    doubleTarget: (typeof active)[number];
+  } | null = null;
+
+  for (const targetCandidate of sortedByRate) {
+    const shorter = active
+      .filter(
+        (x) =>
+          x.emi.id !== targetCandidate.emi.id &&
+          x.summary.remainingInstallments < targetCandidate.summary.remainingInstallments
+      )
+      .sort((a, b) => {
+        if (a.summary.remainingInstallments !== b.summary.remainingInstallments) {
+          return a.summary.remainingInstallments - b.summary.remainingInstallments;
+        }
+        return a.summary.remainingBalance - b.summary.remainingBalance;
+      });
+    if (shorter[0]) {
+      selectedPair = { closeFirst: shorter[0], doubleTarget: targetCandidate };
+      break;
+    }
+  }
+
+  if (!selectedPair) return null;
+
+  const { closeFirst, doubleTarget } = selectedPair;
+  const monthsUntilRollover = closeFirst.summary.remainingInstallments;
+  const freedMonthlyEmi = closeFirst.summary.monthlyEmi;
+  const targetSum = doubleTarget.summary;
+
+  const monthlyRate = doubleTarget.emi.annualInterestRate / 12 / 100;
+  let balance = targetSum.remainingBalance;
+  let months = 0;
+  let newInterest = 0;
+  const maxSteps = Math.max(targetSum.remainingInstallments + 12, 600);
+
+  while (balance > 0.01 && months < maxSteps) {
+    const interest = Math.round(balance * monthlyRate * 100) / 100;
+    const activePayment =
+      months >= monthsUntilRollover
+        ? targetSum.monthlyEmi + freedMonthlyEmi
+        : targetSum.monthlyEmi;
+    let principalPart = Math.round((activePayment - interest) * 100) / 100;
+    if (principalPart <= 0) break;
+    if (principalPart > balance) principalPart = balance;
+    newInterest += interest;
+    balance = Math.max(0, Math.round((balance - principalPart) * 100) / 100);
+    months += 1;
+  }
+
+  const roundedNewInterest = Math.round(newInterest * 100) / 100;
+  const targetInterestSaved = Math.max(
+    0,
+    Math.round((targetSum.remainingInterest - roundedNewInterest) * 100) / 100
+  );
+  const targetMonthsSaved = Math.max(0, targetSum.remainingInstallments - months);
+
+  return {
+    closeFirstLoan: closeFirst.emi,
+    doubleTargetLoan: doubleTarget.emi,
+    monthsUntilRollover,
+    freedMonthlyEmi,
+    targetMonthsSaved,
+    targetInterestSaved,
+  };
 }
 
 /**
@@ -414,44 +578,63 @@ export function buildSmartEmiPlan(
     return {
       avalancheTarget: null,
       snowballTarget: null,
+      rolloverCascade: null,
       allZeroCost: false,
       recommendedExtraMonthly: 0,
       targetInterestSaved: 0,
       targetMonthsSaved: 0,
       moves: [
         {
+          id: 'rule-rollover-double',
+          badge: '2x Rollover',
+          title: 'Finish smallest EMI, then double top-rate EMI',
+          detail:
+            'Never skip a live EMI (hurts CIBIL + adds penalties). Keep low/0% EMIs on minimum, close the smallest one first, and roll its freed payment to pay 1.5x–2x on your highest-rate loan.',
+          tone: 'gold',
+          icon: 'layers-triple-outline',
+        },
+        {
           id: 'rule-avalanche',
           badge: 'Avalanche',
-          title: 'Pay highest interest rate first',
+          title: 'Attack highest % p.a. rate first',
           detail:
-            'Always pay minimum on all EMIs, then put every extra rupee into the loan with the highest % p.a. rate.',
+            'Credit cards & personal loans (12–18%) burn far more interest than home loans (8–9%). Direct every spare rupee to the highest interest rate first.',
           tone: 'gold',
           icon: 'lightning-bolt',
         },
         {
-          id: 'rule-one-extra',
-          badge: '+1 EMI/Yr',
-          title: 'Add 1 extra EMI every year',
+          id: 'rule-step-up',
+          badge: '+5%/Yr',
+          title: 'Step up long home-loan EMIs by 5% every year',
           detail:
-            'Paying +8.3% extra monthly (or 1 annual bonus prepayment) can cut multi-year loan tenure dramatically.',
+            'As your salary grows each year, increasing your EMI payout by just +5%/yr can cut a 19–20 year home loan nearly in half.',
           tone: 'green',
           icon: 'trending-down',
         },
         {
-          id: 'rule-35-cap',
-          badge: '35% Rule',
-          title: 'Keep total EMIs under 35% of salary',
+          id: 'rule-one-extra',
+          badge: '+1 EMI/Yr',
+          title: 'Pay 1 extra EMI yearly from bonuses',
           detail:
-            'Schedule auto-debits 2-4 days after salary credit and keep total EMIs <= 35% of take-home pay.',
+            'Putting 1 extra EMI (or +8.3%/mo) straight toward principal in the early years wipes out compounded future interest.',
+          tone: 'green',
+          icon: 'cash-fast',
+        },
+        {
+          id: 'rule-refinance',
+          badge: 'Refinance',
+          title: 'Transfer loans above 11.5% when credit improves',
+          detail:
+            'Dropping rate by 2% on a multi-year loan often beats small monthly cuts—just verify processing fees are lower than remaining interest saved.',
           tone: 'amber',
-          icon: 'shield-check-outline',
+          icon: 'percent-outline',
         },
         {
           id: 'rule-nocost',
           badge: '0% Loans',
           title: 'Never prepay 0% No-Cost EMIs early',
           detail:
-            'Keep cash earning 6-7% in liquid savings instead of closing 0% interest EMIs ahead of schedule.',
+            'Let 0% EMIs finish on schedule while keeping your surplus cash earning 6–7% in liquid savings or cutting high-interest debt.',
           tone: 'green',
           icon: 'piggy-bank-outline',
         },
@@ -479,6 +662,7 @@ export function buildSmartEmiPlan(
 
   const avalancheTarget = interestBearing[0]?.emi ?? null;
   const snowballTarget = smallestBalance?.emi ?? null;
+  const rolloverCascade = simulateRolloverCascade(emis);
   const allZeroCost = interestBearing.length === 0;
 
   const moves: SmartEmiMove[] = [];
@@ -527,16 +711,62 @@ export function buildSmartEmiPlan(
       icon: 'lightning-bolt',
     });
 
-    const oneExtraPerYear = Math.round(targetSum.monthlyEmi / 12);
-    const yearlySim = simulateSmartEmiPayoff(avalancheTarget, oneExtraPerYear, 0);
+    const doubleSim = simulateSmartEmiPayoff(avalancheTarget, targetSum.monthlyEmi, 0);
     moves.push({
-      id: 'smart-principal-split',
-      badge: `${yearlySim.firstMonthPrincipalSharePct}% Principal`,
-      title: 'Cut principal early with +1 EMI/year',
-      detail: `Only ${yearlySim.firstMonthPrincipalSharePct}% of your next ${avalancheTarget.name} EMI reduces principal. Putting 1 extra EMI/year (~${formatCurrency(oneExtraPerYear, currency)}/mo) saves ${formatCurrency(yearlySim.interestSaved, currency)} in interest.`,
-      tone: 'green',
-      icon: 'trending-down',
+      id: 'smart-double-up',
+      badge: `2x Pay`,
+      title: `Double-Up Strategy on ${avalancheTarget.name}`,
+      detail: `Paying 2x EMI (${formatCurrency(targetSum.monthlyEmi * 2, currency)}/mo) cuts ${doubleSim.monthsSaved} months and saves ${formatCurrency(doubleSim.interestSaved, currency)} in interest. Never skip another active EMI to do this—instead keep 0%/low EMIs at minimum and redirect wants or close a small loan first.`,
+      tone: 'gold',
+      icon: 'layers-triple-outline',
     });
+
+    if (targetSum.remainingInstallments >= 60) {
+      const step5Sim = simulateStepUpEmiPayoff(avalancheTarget, 5);
+      moves.push({
+        id: 'smart-stepup-5',
+        badge: `+5%/yr Step-Up`,
+        title: `Cut long tenure by ${Math.round(step5Sim.monthsSaved / 12)} yrs (${step5Sim.monthsSaved} mo)`,
+        detail: `For long multi-year loans like ${avalancheTarget.name}, increasing your monthly payment by just +5% each year on salary hike eliminates ${formatCurrency(step5Sim.interestSaved, currency)} in interest.`,
+        tone: 'green',
+        icon: 'trending-down',
+      });
+    } else {
+      const oneExtraPerYear = Math.round(targetSum.monthlyEmi / 12);
+      const yearlySim = simulateSmartEmiPayoff(avalancheTarget, oneExtraPerYear, 0);
+      moves.push({
+        id: 'smart-principal-split',
+        badge: `${yearlySim.firstMonthPrincipalSharePct}% Principal`,
+        title: 'Cut principal early with +1 EMI/year',
+        detail: `Only ${yearlySim.firstMonthPrincipalSharePct}% of your next ${avalancheTarget.name} EMI reduces principal. Putting 1 extra EMI/year (~${formatCurrency(oneExtraPerYear, currency)}/mo) saves ${formatCurrency(yearlySim.interestSaved, currency)} in interest.`,
+        tone: 'green',
+        icon: 'trending-down',
+      });
+    }
+
+    if (avalancheTarget.annualInterestRate >= 11.5 && targetSum.remainingInstallments >= 12) {
+      const lowerRateSummary = calculateEmiSummary({
+        ...avalancheTarget,
+        principal: targetSum.remainingBalance,
+        tenureMonths: targetSum.remainingInstallments,
+        paidInstallments: 0,
+        annualInterestRate: Math.max(0, avalancheTarget.annualInterestRate - 2),
+      });
+      const refiDiff = Math.max(
+        0,
+        Math.round((targetSum.remainingInterest - lowerRateSummary.totalInterest) * 100) / 100
+      );
+      if (refiDiff > 0) {
+        moves.push({
+          id: 'smart-refinance',
+          badge: `-2% Rate`,
+          title: `Refinance ${avalancheTarget.name} if possible`,
+          detail: `At ${avalancheTarget.annualInterestRate}% p.a., transferring or negotiating just 2% lower rate saves ~${formatCurrency(refiDiff, currency)} over your remaining ${targetSum.remainingInstallments} installments.`,
+          tone: 'amber',
+          icon: 'percent-outline',
+        });
+      }
+    }
   } else if (allZeroCost && snowballTarget) {
     const sum = calculateEmiSummary(snowballTarget);
     moves.push({
@@ -549,7 +779,16 @@ export function buildSmartEmiPlan(
     });
   }
 
-  if (snowballTarget && snowballTarget.id !== avalancheTarget?.id) {
+  if (rolloverCascade) {
+    moves.push({
+      id: 'smart-rollover-cascade',
+      badge: `Rollover 2x`,
+      title: `Close ${rolloverCascade.closeFirstLoan.name} → Roll into ${rolloverCascade.doubleTargetLoan.name}`,
+      detail: `Keep minimum on ${rolloverCascade.closeFirstLoan.name} (${rolloverCascade.monthsUntilRollover} mo left), then roll its freed ${formatCurrency(rolloverCascade.freedMonthlyEmi, currency)}/mo straight onto ${rolloverCascade.doubleTargetLoan.name}. That cuts ${rolloverCascade.targetMonthsSaved} more months & saves ${formatCurrency(rolloverCascade.targetInterestSaved, currency)}.`,
+      tone: 'gold',
+      icon: 'cash-fast',
+    });
+  } else if (snowballTarget && snowballTarget.id !== avalancheTarget?.id) {
     const snowSum = calculateEmiSummary(snowballTarget);
     moves.push({
       id: 'smart-snowball',
@@ -589,6 +828,7 @@ export function buildSmartEmiPlan(
   return {
     avalancheTarget,
     snowballTarget,
+    rolloverCascade,
     allZeroCost,
     recommendedExtraMonthly,
     targetInterestSaved,

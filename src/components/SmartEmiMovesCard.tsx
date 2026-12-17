@@ -8,23 +8,33 @@ import {
   buildSmartEmiPlan,
   calculateEmiSummary,
   simulateSmartEmiPayoff,
+  simulateStepUpEmiPayoff,
 } from '../utils/emi';
 import { formatCurrency } from '../utils/format';
 
 interface SmartEmiMovesCardProps {
   emis: EmiLoan[];
   monthlyIncome: number;
+  onAskAi?: (prompt: string) => void;
 }
 
-type MovePreset = 'step10' | 'oneExtraYear' | 'lump5k' | 'lump25k' | 'custom';
+type MovePreset =
+  | 'step10'
+  | 'double2x'
+  | 'stepUp5'
+  | 'oneExtraYear'
+  | 'lump5k'
+  | 'lump25k'
+  | 'custom';
 
 /**
  * Interactive Black & Gold card showing how to pay EMIs smarter
- * (Avalanche/Snowball priority + live prepayment interest-savings simulator).
+ * (Avalanche/Snowball priority, 2x Double-Up, +5%/yr Step-Up, and prepayment simulator).
  */
 export const SmartEmiMovesCard: React.FC<SmartEmiMovesCardProps> = ({
   emis,
   monthlyIncome,
+  onAskAi,
 }) => {
   const { data, theme } = useExpenses();
   const currency = data.settings.currency;
@@ -71,6 +81,15 @@ export const SmartEmiMovesCard: React.FC<SmartEmiMovesCardProps> = ({
         lumpSum: 0,
       };
     }
+    if (preset === 'double2x') {
+      return {
+        extraMonthly: Math.round(selectedSummary.monthlyEmi),
+        lumpSum: 0,
+      };
+    }
+    if (preset === 'stepUp5') {
+      return { extraMonthly: 0, lumpSum: 0 };
+    }
     if (preset === 'oneExtraYear') {
       return {
         extraMonthly: Math.max(200, Math.round(selectedSummary.monthlyEmi / 12)),
@@ -91,13 +110,13 @@ export const SmartEmiMovesCard: React.FC<SmartEmiMovesCardProps> = ({
     };
   }, [preset, selectedSummary, customMonthly, customLump]);
 
-  const simulation = useMemo(
-    () =>
-      selectedLoan
-        ? simulateSmartEmiPayoff(selectedLoan, extraMonthly, lumpSum)
-        : null,
-    [selectedLoan, extraMonthly, lumpSum]
-  );
+  const simulation = useMemo(() => {
+    if (!selectedLoan) return null;
+    if (preset === 'stepUp5') {
+      return simulateStepUpEmiPayoff(selectedLoan, 5);
+    }
+    return simulateSmartEmiPayoff(selectedLoan, extraMonthly, lumpSum);
+  }, [selectedLoan, preset, extraMonthly, lumpSum]);
 
   const toneColor = (tone: 'gold' | 'green' | 'amber') => {
     if (tone === 'green') return { fg: theme.income, bg: theme.incomeSoft };
@@ -208,6 +227,8 @@ export const SmartEmiMovesCard: React.FC<SmartEmiMovesCardProps> = ({
                 {(
                   [
                     { id: 'step10', label: '+10% / mo' },
+                    { id: 'double2x', label: '2x Double EMI' },
+                    { id: 'stepUp5', label: '+5%/yr Step-Up' },
                     { id: 'oneExtraYear', label: '+1 EMI / yr' },
                     { id: 'lump5k', label: `+${symbol}5,000 Now` },
                     { id: 'lump25k', label: `+${symbol}25,000 Now` },
@@ -322,6 +343,10 @@ export const SmartEmiMovesCard: React.FC<SmartEmiMovesCardProps> = ({
               <Text style={[styles.simFootNote, { color: theme.textSecondary }]}>
                 {selectedLoan.annualInterestRate === 0
                   ? `No interest saved on 0% EMI—prepaying early just shortens tenure by ${simulation.monthsSaved} month(s).`
+                  : preset === 'stepUp5'
+                  ? `Stepping up your ${selectedLoan.name} payment by +5% every year cuts ${simulation.monthsSaved} months and saves ${formatCurrency(simulation.interestSaved, currency)} in interest.`
+                  : preset === 'double2x'
+                  ? `Paying 2x EMI (${formatCurrency((selectedSummary?.monthlyEmi ?? 0) * 2, currency)}/mo) on ${selectedLoan.name} saves ${formatCurrency(simulation.interestSaved, currency)} and finishes ${simulation.monthsSaved} mo faster.`
                   : `Paying +${formatCurrency(extraMonthly, currency)}/mo${lumpSum > 0 ? ` and ${formatCurrency(lumpSum, currency)} now` : ''} on ${selectedLoan.name} cuts ${formatCurrency(simulation.interestSaved, currency)} of future interest.`}
               </Text>
             </View>
@@ -361,6 +386,27 @@ export const SmartEmiMovesCard: React.FC<SmartEmiMovesCardProps> = ({
               );
             })}
           </View>
+
+          {onAskAi && (
+            <Pressable
+              onPress={() =>
+                onAskAi('Should I hold one EMI and pay double on another EMI?')
+              }
+              style={[
+                styles.aiCta,
+                { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
+              ]}
+            >
+              <MaterialCommunityIcons
+                name="chat-processing-outline"
+                size={16}
+                color={theme.primaryBright}
+              />
+              <Text style={[styles.aiCtaText, { color: theme.primaryBright }]}>
+                Ask XTrack AI about Hold & Double EMI strategies
+              </Text>
+            </Pressable>
+          )}
         </>
       )}
     </View>
@@ -563,5 +609,20 @@ const styles = StyleSheet.create({
   moveDetail: {
     fontSize: 12,
     lineHeight: 17,
+  },
+  aiCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+  },
+  aiCtaText: {
+    fontSize: 12.5,
+    fontWeight: '700',
   },
 });
