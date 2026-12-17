@@ -1,3 +1,4 @@
+import { AI_CHAT_ENDPOINT } from '../constants/links';
 import { AppData } from '../types/expense';
 import { analyzeSalaryAndSpend } from './advisor';
 import { AiCoachReplyPayload, generateAiCoachReply } from './aiCoach';
@@ -10,7 +11,7 @@ import {
 import { calculateCategoryBreakdown, calculateMonthlySummary } from './finance';
 import { formatCurrency } from './format';
 
-export const GEMINI_MODEL = 'gemini-2.5-flash';
+export const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 export interface AiCoachResult extends AiCoachReplyPayload {
   provider: 'gemini' | 'local';
@@ -78,28 +79,22 @@ export function buildVaultContextSummary(
   ].join('\n');
 }
 
-interface GeminiResponseJson {
-  candidates?: {
-    content?: {
-      parts?: { text?: string }[];
-    };
-  }[];
-  error?: {
-    message?: string;
-    status?: string;
-  };
+interface ProxyChatResponse {
+  text?: string;
+  model?: string;
+  error?: string;
 }
 
 /**
- * Calls Google Gemini (if a BYOK key is saved and online), grounded in the user's live
- * vault metrics, and automatically falls back to the offline math coach on missing key/error.
+ * Calls XTrack's secure Vercel /api/chat proxy (backed by Google Gemini) grounded in
+ * the user's live vault metrics, falling back quietly to on-device calculations when offline.
  */
-export async function askAiCoachWithOptionalGemini(params: {
+export async function askAiCoachWithLiveGemini(params: {
   question: string;
   history: { role: 'user' | 'assistant'; text: string }[];
   data: AppData;
   monthKey: string;
-  apiKey?: string | null;
+  endpointUrl?: string;
   today?: Date;
   timeoutMs?: number;
 }): Promise<AiCoachResult> {
@@ -108,25 +103,17 @@ export async function askAiCoachWithOptionalGemini(params: {
     history,
     data,
     monthKey,
-    apiKey: rawKey,
+    endpointUrl = AI_CHAT_ENDPOINT,
     today = new Date(),
     timeoutMs = 15000,
   } = params;
 
   const localFallback = generateAiCoachReply(question, data, monthKey, today);
-  const apiKey = rawKey?.trim() ?? '';
-
-  if (!apiKey) {
-    return {
-      provider: 'local',
-      ...localFallback,
-    };
-  }
 
   if (typeof fetch !== 'function') {
     return {
       provider: 'local',
-      fallbackReason: 'Network unavailable — showing offline calculation.',
+      fallbackReason: 'Offline mode — showing on-device calculation.',
       ...localFallback,
     };
   }
@@ -135,8 +122,8 @@ export async function askAiCoachWithOptionalGemini(params: {
   const systemPrompt =
     `You are XTrack AI Coach, a crisp, practical Indian personal-finance and loan/EMI advisor inside a Black & Gold mobile app.\n` +
     `Rules:\n` +
-    `1. Answer concisely in clear bullet points with real numbers from the user's live vault below.\n` +
-    `2. NEVER advise defaulting or skipping an active EMI informally (warn about late fees and CIBIL impact); explain safe rollover/double-up strategies instead.\n` +
+    `1. Reply naturally, clearly, and concisely using real numbers from the user's live vault below.\n` +
+    `2. NEVER advise skipping or defaulting on an active EMI informally (warn about late fees and CIBIL impact); explain safe rollover/double-up strategies instead.\n` +
     `3. Use the user's currency (${data.settings.currency}) and do not invent figures not derivable from their vault.\n\n` +
     `LIVE VAULT SNAPSHOT:\n${vaultContext}`;
 
@@ -157,59 +144,27 @@ export async function askAiCoachWithOptionalGemini(params: {
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
 
   try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const response = await fetch(endpoint, {
+    const response = await fetch(endpointUrl, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemPrompt }],
-        },
-        contents,
-        generationConfig: {
-          temperature: 0.35,
-          maxOutputTokens: 650,
-        },
-      }),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ systemPrompt, contents }),
       signal: controller?.signal,
     });
 
-    const json = (await response.json().catch(() => null)) as GeminiResponseJson | null;
-    if (!response.ok) {
-      const apiMsg = json?.error?.message;
-      const reason =
-        response.status === 400 || response.status === 401 || response.status === 403
-          ? 'Gemini API key was rejected — showing offline calculation.'
-          : response.status === 429
-          ? 'Gemini free quota hit rate limit — showing offline calculation.'
-          : apiMsg
-          ? `Gemini unavailable (${apiMsg}) — showing offline calculation.`
-          : 'Gemini request failed — showing offline calculation.';
+    const json = (await response.json().catch(() => null)) as ProxyChatResponse | null;
+    if (!response.ok || !json?.text?.trim()) {
       return {
         provider: 'local',
-        fallbackReason: reason,
-        ...localFallback,
-      };
-    }
-
-    const replyText = json?.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text ?? '')
-      .join('')
-      .trim();
-
-    if (!replyText) {
-      return {
-        provider: 'local',
-        fallbackReason: 'Gemini returned an empty response — showing offline calculation.',
+        fallbackReason: json?.error
+          ? `AI cloud busy (${json.error}) — showing offline calculation.`
+          : 'Offline or AI unavailable — showing on-device calculation.',
         ...localFallback,
       };
     }
 
     return {
       provider: 'gemini',
-      text: replyText,
+      text: json.text.trim(),
       highlights: localFallback.highlights,
       followUps: localFallback.followUps,
       action: localFallback.action,
@@ -217,7 +172,7 @@ export async function askAiCoachWithOptionalGemini(params: {
   } catch {
     return {
       provider: 'local',
-      fallbackReason: 'Offline or timed out — showing on-device calculation.',
+      fallbackReason: 'Offline — showing on-device calculation.',
       ...localFallback,
     };
   } finally {

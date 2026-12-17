@@ -5,7 +5,6 @@ import { Platform } from 'react-native';
 import { createSaltedPasscodeRecord, verifySaltedPasscodeRecord } from './hash';
 
 const PASSCODE_STORAGE_KEY = 'xtrack_vault_passcode_hash_v1';
-const GEMINI_API_KEY_STORAGE_KEY = 'xtrack_gemini_api_key_v1';
 
 async function setSecureItem(key: string, value: string): Promise<void> {
   if (Platform.OS === 'web') {
@@ -48,23 +47,6 @@ export async function hasVaultPasscode(): Promise<boolean> {
 
 export async function clearVaultPasscode(): Promise<void> {
   await deleteSecureItem(PASSCODE_STORAGE_KEY);
-}
-
-export async function saveGeminiApiKey(apiKey: string): Promise<void> {
-  const trimmed = apiKey.trim();
-  if (!trimmed) {
-    await clearGeminiApiKey();
-    return;
-  }
-  await setSecureItem(GEMINI_API_KEY_STORAGE_KEY, trimmed);
-}
-
-export async function getGeminiApiKey(): Promise<string | null> {
-  return getSecureItem(GEMINI_API_KEY_STORAGE_KEY);
-}
-
-export async function clearGeminiApiKey(): Promise<void> {
-  await deleteSecureItem(GEMINI_API_KEY_STORAGE_KEY);
 }
 
 export interface BiometricCapability {

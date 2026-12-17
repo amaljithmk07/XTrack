@@ -3,7 +3,6 @@ import React, { ComponentRef, useEffect, useMemo, useRef, useState } from 'react
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -20,8 +19,7 @@ import {
   DEFAULT_AI_PROMPTS,
   generateAiCoachReply,
 } from '../utils/aiCoach';
-import { askAiCoachWithOptionalGemini } from '../utils/geminiClient';
-import { getGeminiApiKey, saveGeminiApiKey } from '../utils/security';
+import { askAiCoachWithLiveGemini } from '../utils/geminiClient';
 import { SheetHandle } from './SheetHandle';
 
 interface AiCoachModalProps {
@@ -57,18 +55,15 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const [input, setInput] = useState('');
   const [isThinking, setIsThinking] = useState(false);
-  const [hasGeminiKey, setHasGeminiKey] = useState(false);
-  const [showKeySetup, setShowKeySetup] = useState(false);
-  const [inlineKeyInput, setInlineKeyInput] = useState('');
 
   const welcomeMessage = useMemo<UiChatMessage>(() => {
     const initial = generateAiCoachReply('summary overview', data, selectedMonth);
     return {
       id: 'ai-welcome',
       role: 'assistant',
-      provider: 'local',
+      provider: 'gemini',
       text:
-        `Hi! I'm XTrack AI — connected to your live salary, expenses, and EMIs.\n\n` +
+        `Hi! I'm XTrack AI powered by Gemini — connected to your live salary, expenses, and EMIs.\n\n` +
         initial.text,
       highlights: initial.highlights,
       followUps: DEFAULT_AI_PROMPTS.slice(0, 3),
@@ -83,31 +78,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
   useEffect(() => {
     if (!visible) return;
     setMessages((prev) => (prev.length <= 1 ? [welcomeMessage] : prev));
-    void getGeminiApiKey().then((k) => {
-      const has = Boolean(k && k.trim());
-      setHasGeminiKey(has);
-      if (has) setShowKeySetup(false);
-    });
   }, [visible, welcomeMessage]);
-
-  const handleSaveInlineKey = async () => {
-    const trimmed = inlineKeyInput.trim();
-    if (!trimmed) return;
-    await saveGeminiApiKey(trimmed);
-    setHasGeminiKey(true);
-    setShowKeySetup(false);
-    setInlineKeyInput('');
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `sys-${Date.now()}`,
-        role: 'assistant',
-        provider: 'gemini',
-        text: 'Google Gemini key saved on this device! Ask me anything now—I will answer using live Gemini 2.5 Flash grounded in your XTrack vault.',
-        createdAt: new Date().toISOString(),
-      },
-    ]);
-  };
 
   const sendPrompt = async (textToSend: string) => {
     const trimmed = textToSend.trim();
@@ -129,15 +100,11 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
     setIsThinking(true);
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
 
-    const savedKey = await getGeminiApiKey();
-    setHasGeminiKey(Boolean(savedKey && savedKey.trim()));
-
-    const result = await askAiCoachWithOptionalGemini({
+    const result = await askAiCoachWithLiveGemini({
       question: trimmed,
       history: historySnapshot,
       data,
       monthKey: selectedMonth,
-      apiKey: savedKey,
     });
 
     const botMsg: UiChatMessage = {
@@ -215,33 +182,14 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                   <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>
                     XTrack AI Coach
                   </Text>
-                  <Pressable
-                    onPress={() => setShowKeySetup((v) => !v)}
-                    style={[
-                      styles.privacyBadge,
-                      {
-                        backgroundColor: hasGeminiKey
-                          ? theme.incomeSoft
-                          : theme.primarySoft,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.privacyText,
-                        {
-                          color: hasGeminiKey ? theme.income : theme.primaryBright,
-                        },
-                      ]}
-                    >
-                      {hasGeminiKey ? 'Gemini Live' : 'Set Gemini Key'}
+                  <View style={[styles.privacyBadge, { backgroundColor: theme.incomeSoft }]}>
+                    <Text style={[styles.privacyText, { color: theme.income }]}>
+                      Gemini AI
                     </Text>
-                  </Pressable>
+                  </View>
                 </View>
                 <Text style={[styles.headerSub, { color: theme.textMuted }]}>
-                  {hasGeminiKey
-                    ? 'Powered by live Google Gemini (+ offline fallback)'
-                    : 'Offline fallback active · Tap "Set Gemini Key" to connect AI'}
+                  Live Gemini advice · Offline math fallback
                 </Text>
               </View>
             </View>
@@ -249,55 +197,6 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
               <MaterialCommunityIcons name="close" size={23} color={theme.textSecondary} />
             </Pressable>
           </View>
-
-          {showKeySetup && (
-            <View
-              style={[
-                styles.keySetupBar,
-                { backgroundColor: theme.surfaceElevated, borderBottomColor: theme.border },
-              ]}
-            >
-              <View style={styles.keySetupTop}>
-                <Text style={[styles.keySetupTitle, { color: theme.textPrimary }]}>
-                  Connect Real Google Gemini ($0 Free Key)
-                </Text>
-                <Pressable
-                  onPress={() => void Linking.openURL('https://aistudio.google.com/apikey')}
-                >
-                  <Text style={[styles.keySetupLink, { color: theme.primaryBright }]}>
-                    Get Key →
-                  </Text>
-                </Pressable>
-              </View>
-              <View style={styles.keyInputRow}>
-                <TextInput
-                  value={inlineKeyInput}
-                  onChangeText={setInlineKeyInput}
-                  placeholder="Paste AIzaSy... Gemini API key"
-                  placeholderTextColor={theme.textMuted}
-                  secureTextEntry
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  style={[
-                    styles.keyInput,
-                    {
-                      backgroundColor: theme.background,
-                      borderColor: theme.border,
-                      color: theme.textPrimary,
-                    },
-                  ]}
-                />
-                <Pressable
-                  onPress={() => void handleSaveInlineKey()}
-                  style={[styles.keySaveBtn, { backgroundColor: theme.primary }]}
-                >
-                  <Text style={[styles.keySaveText, { color: theme.primaryTextOnGold }]}>
-                    Connect
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          )}
 
           {/* Chat Feed */}
           <ScrollView
@@ -428,7 +327,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                 >
                   <ActivityIndicator size="small" color={theme.primaryBright} />
                   <Text style={[styles.thinkingText, { color: theme.textSecondary }]}>
-                    {hasGeminiKey ? 'Thinking with Gemini...' : 'Calculating...'}
+                    Thinking with Gemini...
                   </Text>
                 </View>
               </View>
@@ -464,11 +363,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
               value={input}
               onChangeText={setInput}
               onSubmitEditing={() => void sendPrompt(input)}
-              placeholder={
-                hasGeminiKey
-                  ? 'Ask Gemini anything about your money or EMIs...'
-                  : 'Ask about EMIs, double-pay, salary, budget...'
-              }
+              placeholder="Ask Gemini anything about your money or EMIs..."
               placeholderTextColor={theme.textMuted}
               returnKeyType="send"
               style={[
@@ -518,47 +413,6 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     borderTopWidth: 1,
     overflow: 'hidden',
-  },
-  keySetupBar: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    gap: 8,
-  },
-  keySetupTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  keySetupTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  keySetupLink: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  keyInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  keyInput: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    fontSize: 12.5,
-  },
-  keySaveBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 12,
-  },
-  keySaveText: {
-    fontSize: 12,
-    fontWeight: '800',
   },
   header: {
     flexDirection: 'row',
