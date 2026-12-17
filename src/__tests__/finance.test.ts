@@ -4,6 +4,7 @@ import { Budget, EmiLoan, Transaction } from '../types/expense';
 import { analyzeSalaryAndSpend } from '../utils/advisor';
 import { parseCsvToTransactions, transactionsToCsv } from '../utils/csv';
 import { generateAiCoachReply } from '../utils/aiCoach';
+import { askAiCoachWithOptionalGemini, buildVaultContextSummary } from '../utils/geminiClient';
 import {
   advanceEmiDueDate,
   buildSmartEmiPlan,
@@ -658,5 +659,80 @@ describe('smart EMI payoff simulator & strategy', () => {
     expect(reply.text).toContain('Bike EMI');
     expect(reply.text).toContain('Home Loan');
     expect(reply.highlights?.length).toBeGreaterThan(0);
+  });
+
+  test('calls live Gemini API when BYOK key exists and falls back cleanly on error', async () => {
+    const sampleData = {
+      transactions: [],
+      categories: DEFAULT_CATEGORIES,
+      budgets: [],
+      emis: [],
+      settings: {
+        currency: 'INR' as const,
+        themeMode: 'dark' as const,
+        overallMonthlyBudget: 0,
+        initialized: true,
+        lockEnabled: false,
+        biometricsEnabled: false,
+        lockOnBackground: false,
+        passcodeMode: 'pin' as const,
+      },
+    };
+
+    const ctx = buildVaultContextSummary(sampleData, '2026-12');
+    expect(ctx).toContain('Currency: INR');
+
+    const noKeyRes = await askAiCoachWithOptionalGemini({
+      question: 'Hold 1 EMI and double another?',
+      history: [],
+      data: sampleData,
+      monthKey: '2026-12',
+      apiKey: '',
+    });
+    expect(noKeyRes.provider).toBe('local');
+
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: 'Real Gemini advice: close your smallest EMI first.' }],
+              },
+            },
+          ],
+        }),
+      }) as unknown as typeof fetch;
+
+      const geminiRes = await askAiCoachWithOptionalGemini({
+        question: 'Hold 1 EMI and double another?',
+        history: [{ role: 'user', text: 'Hi' }],
+        data: sampleData,
+        monthKey: '2026-12',
+        apiKey: 'test-gemini-key',
+      });
+      expect(geminiRes.provider).toBe('gemini');
+      expect(geminiRes.text).toContain('Real Gemini advice');
+
+      globalThis.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 403,
+        json: async () => ({ error: { message: 'API key invalid' } }),
+      }) as unknown as typeof fetch;
+
+      const badKeyRes = await askAiCoachWithOptionalGemini({
+        question: 'What is my safe daily spend?',
+        history: [],
+        data: sampleData,
+        monthKey: '2026-12',
+        apiKey: 'bad-key',
+      });
+      expect(badKeyRes.provider).toBe('local');
+      expect(badKeyRes.fallbackReason).toContain('rejected');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

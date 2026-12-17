@@ -29,7 +29,12 @@ import { useExpenses } from '../context/ExpenseContext';
 import { CurrencyCode, ThemeMode, TransactionType } from '../types/expense';
 import { transactionsToCsv } from '../utils/csv';
 import { confirmAction, notifyMessage } from '../utils/dialogs';
-import { getBiometricCapability } from '../utils/security';
+import {
+  clearGeminiApiKey,
+  getBiometricCapability,
+  getGeminiApiKey,
+  saveGeminiApiKey,
+} from '../utils/security';
 import { checkForAppUpdate, ReleaseManifest } from '../utils/updateChecker';
 
 export const SettingsScreen: React.FC = () => {
@@ -77,6 +82,9 @@ export const SettingsScreen: React.FC = () => {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateStatusText, setUpdateStatusText] = useState(`Installed v${APP_VERSION}`);
   const [pendingRelease, setPendingRelease] = useState<ReleaseManifest | null>(null);
+  const [geminiKeyInput, setGeminiKeyInput] = useState('');
+  const [hasGeminiKey, setHasGeminiKey] = useState(false);
+  const [showGeminiKey, setShowGeminiKey] = useState(false);
 
   const handleCheckUpdate = async () => {
     if (pendingRelease) {
@@ -110,7 +118,30 @@ export const SettingsScreen: React.FC = () => {
       setBioAvailable(cap.available);
       setBioLabel(cap.label);
     });
+    void getGeminiApiKey().then((saved) => {
+      const has = Boolean(saved && saved.trim());
+      setHasGeminiKey(has);
+      if (saved) setGeminiKeyInput(saved);
+    });
   }, []);
+
+  const handleSaveGeminiKey = async () => {
+    const trimmed = geminiKeyInput.trim();
+    if (!trimmed) {
+      notifyMessage('API Key Required', 'Paste your Google Gemini API key or tap Clear to remove it.');
+      return;
+    }
+    await saveGeminiApiKey(trimmed);
+    setHasGeminiKey(true);
+    notifyMessage('Gemini Connected', 'XTrack AI Coach will now use real Google Gemini responses when online.');
+  };
+
+  const handleClearGeminiKey = async () => {
+    await clearGeminiApiKey();
+    setGeminiKeyInput('');
+    setHasGeminiKey(false);
+    notifyMessage('Gemini Key Cleared', 'XTrack AI Coach reverted to offline-only calculations.');
+  };
 
   const handleDisableLock = async () => {
     const ok = await disableVaultLock(disablePasscodeInput);
@@ -551,6 +582,101 @@ export const SettingsScreen: React.FC = () => {
         )}
       </View>
 
+      {/* Real AI Coach (Gemini BYOK) */}
+      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+        <View style={styles.cardHeader}>
+          <View style={styles.secTitleRow}>
+            <MaterialCommunityIcons name="robot-happy-outline" size={18} color={theme.primaryBright} />
+            <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>
+              XTrack AI (Gemini)
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.secBadge,
+              {
+                backgroundColor: hasGeminiKey ? theme.incomeSoft : theme.primarySoft,
+                borderColor: hasGeminiKey ? theme.income : theme.borderGold,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.secBadgeText,
+                { color: hasGeminiKey ? theme.income : theme.primaryBright },
+              ]}
+            >
+              {hasGeminiKey ? 'Connected' : 'Offline Mode'}
+            </Text>
+          </View>
+        </View>
+
+        <Text style={[styles.helperText, { color: theme.textSecondary }]}>
+          Paste your free Google Gemini API key (stored encrypted on this device) to upgrade XTrack AI from offline rules to a live Gemini LLM.
+        </Text>
+
+        <View style={styles.aiKeyRow}>
+          <TextInput
+            value={geminiKeyInput}
+            onChangeText={setGeminiKeyInput}
+            placeholder="AIzaSy... (Google Gemini API key)"
+            placeholderTextColor={theme.textMuted}
+            secureTextEntry={!showGeminiKey}
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={[
+              styles.input,
+              styles.aiKeyInput,
+              { backgroundColor: theme.background, borderColor: theme.border, color: theme.textPrimary },
+            ]}
+          />
+          <Pressable
+            accessibilityLabel={showGeminiKey ? 'Hide key' : 'Show key'}
+            onPress={() => setShowGeminiKey((v) => !v)}
+            style={[styles.eyeBtn, { backgroundColor: theme.background, borderColor: theme.border }]}
+          >
+            <MaterialCommunityIcons
+              name={showGeminiKey ? 'eye-off-outline' : 'eye-outline'}
+              size={18}
+              color={theme.textSecondary}
+            />
+          </Pressable>
+        </View>
+
+        <View style={styles.lockActionsRow}>
+          <Pressable
+            onPress={() => void handleSaveGeminiKey()}
+            style={[styles.halfBtn, { backgroundColor: theme.primarySoft, borderColor: theme.borderGold }]}
+          >
+            <MaterialCommunityIcons name="check-circle-outline" size={16} color={theme.primaryBright} />
+            <Text style={[styles.halfBtnText, { color: theme.primaryBright }]}>
+              Save Gemini Key
+            </Text>
+          </Pressable>
+          {hasGeminiKey ? (
+            <Pressable
+              onPress={() => void handleClearGeminiKey()}
+              style={[styles.halfBtn, { backgroundColor: theme.expenseSoft, borderColor: theme.expense }]}
+            >
+              <MaterialCommunityIcons name="trash-can-outline" size={16} color={theme.expense} />
+              <Text style={[styles.halfBtnText, { color: theme.expense }]}>
+                Clear Key
+              </Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={() => void Linking.openURL('https://aistudio.google.com/apikey')}
+              style={[styles.halfBtn, { backgroundColor: theme.background, borderColor: theme.border }]}
+            >
+              <MaterialCommunityIcons name="open-in-new" size={15} color={theme.textSecondary} />
+              <Text style={[styles.halfBtnText, { color: theme.textSecondary }]}>
+                Get Free Key
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+
       {/* Data & Export */}
       <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>
@@ -901,6 +1027,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  aiKeyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  helperText: {
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  aiKeyInput: {
+    flex: 1,
+  },
+  eyeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   secTitleRow: {
     flexDirection: 'row',

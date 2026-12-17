@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -14,10 +15,12 @@ import {
 import { useExpenses } from '../context/ExpenseContext';
 import {
   AiChatAction,
-  AiChatMessage,
+  AiChatHighlight,
   DEFAULT_AI_PROMPTS,
   generateAiCoachReply,
 } from '../utils/aiCoach';
+import { askAiCoachWithOptionalGemini } from '../utils/geminiClient';
+import { getGeminiApiKey } from '../utils/security';
 import { SheetHandle } from './SheetHandle';
 
 interface AiCoachModalProps {
@@ -27,6 +30,18 @@ interface AiCoachModalProps {
   onNavigateTab: (tab: 'home' | 'transactions' | 'emis' | 'analytics' | 'settings') => void;
   onQuickAddSalary: () => void;
   onQuickAddExpense: () => void;
+}
+
+interface UiChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  provider?: 'gemini' | 'local';
+  fallbackReason?: string;
+  highlights?: AiChatHighlight[];
+  followUps?: string[];
+  action?: AiChatAction;
+  createdAt: string;
 }
 
 export const AiCoachModal: React.FC<AiCoachModalProps> = ({
@@ -40,14 +55,17 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
   const { data, selectedMonth, theme } = useExpenses();
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const [input, setInput] = useState('');
+  const [isThinking, setIsThinking] = useState(false);
+  const [hasGeminiKey, setHasGeminiKey] = useState(false);
 
-  const welcomeMessage = useMemo<AiChatMessage>(() => {
+  const welcomeMessage = useMemo<UiChatMessage>(() => {
     const initial = generateAiCoachReply('summary overview', data, selectedMonth);
     return {
       id: 'ai-welcome',
       role: 'assistant',
+      provider: 'local',
       text:
-        `Hi! I'm XTrack AI — your private, offline financial coach.\n\n` +
+        `Hi! I'm XTrack AI — connected to your live salary, expenses, and EMIs.\n\n` +
         initial.text,
       highlights: initial.highlights,
       followUps: DEFAULT_AI_PROMPTS.slice(0, 3),
@@ -55,39 +73,67 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
     };
   }, [data, selectedMonth]);
 
-  const [messages, setMessages] = useState<AiChatMessage[]>([welcomeMessage]);
+  const [messages, setMessages] = useState<UiChatMessage[]>([welcomeMessage]);
+  const messagesRef = useRef<UiChatMessage[]>(messages);
+  messagesRef.current = messages;
 
   useEffect(() => {
     if (!visible) return;
     setMessages((prev) => (prev.length <= 1 ? [welcomeMessage] : prev));
+    void getGeminiApiKey().then((k) => setHasGeminiKey(Boolean(k && k.trim())));
   }, [visible, welcomeMessage]);
 
-  const sendPrompt = (textToSend: string) => {
+  const sendPrompt = async (textToSend: string) => {
     const trimmed = textToSend.trim();
-    if (!trimmed) return;
+    if (!trimmed || isThinking) return;
 
-    const userMsg: AiChatMessage = {
+    const historySnapshot = messagesRef.current
+      .filter((m) => m.id !== 'ai-welcome')
+      .map((m) => ({ role: m.role, text: m.text }));
+
+    const userMsg: UiChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
       text: trimmed,
       createdAt: new Date().toISOString(),
     };
-    const reply = generateAiCoachReply(trimmed, data, selectedMonth);
-    const botMsg: AiChatMessage = {
+
+    setMessages((prev) => [...prev, userMsg]);
+    setInput('');
+    setIsThinking(true);
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
+
+    const savedKey = await getGeminiApiKey();
+    setHasGeminiKey(Boolean(savedKey && savedKey.trim()));
+
+    const result = await askAiCoachWithOptionalGemini({
+      question: trimmed,
+      history: historySnapshot,
+      data,
+      monthKey: selectedMonth,
+      apiKey: savedKey,
+    });
+
+    const botMsg: UiChatMessage = {
       id: `bot-${Date.now() + 1}`,
       role: 'assistant',
-      ...reply,
+      provider: result.provider,
+      fallbackReason: result.fallbackReason,
+      text: result.text,
+      highlights: result.highlights,
+      followUps: result.followUps,
+      action: result.action,
       createdAt: new Date().toISOString(),
     };
 
-    setMessages((prev) => [...prev, userMsg, botMsg]);
-    setInput('');
+    setMessages((prev) => [...prev, botMsg]);
+    setIsThinking(false);
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
   };
 
   useEffect(() => {
     if (visible && initialPrompt && initialPrompt.trim()) {
-      sendPrompt(initialPrompt);
+      void sendPrompt(initialPrompt);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, initialPrompt]);
@@ -143,14 +189,38 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                   <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>
                     XTrack AI Coach
                   </Text>
-                  <View style={[styles.privacyBadge, { backgroundColor: theme.incomeSoft }]}>
-                    <Text style={[styles.privacyText, { color: theme.income }]}>
-                      On-Device
+                  <Pressable
+                    onPress={() => {
+                      if (!hasGeminiKey) {
+                        onClose();
+                        onNavigateTab('settings');
+                      }
+                    }}
+                    style={[
+                      styles.privacyBadge,
+                      {
+                        backgroundColor: hasGeminiKey
+                          ? theme.incomeSoft
+                          : theme.primarySoft,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.privacyText,
+                        {
+                          color: hasGeminiKey ? theme.income : theme.primaryBright,
+                        },
+                      ]}
+                    >
+                      {hasGeminiKey ? 'Gemini Live' : 'Set Gemini Key'}
                     </Text>
-                  </View>
+                  </Pressable>
                 </View>
                 <Text style={[styles.headerSub, { color: theme.textMuted }]}>
-                  Zero data leaves your phone · $0 cost
+                  {hasGeminiKey
+                    ? 'Powered by your encrypted Gemini key (+ offline fallback)'
+                    : 'Offline engine active · Tap "Set Gemini Key" for full LLM'}
                 </Text>
               </View>
             </View>
@@ -191,6 +261,12 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                           },
                     ]}
                   >
+                    {!isUser && msg.fallbackReason && (
+                      <Text style={[styles.fallbackNote, { color: theme.warning }]}>
+                        {msg.fallbackReason}
+                      </Text>
+                    )}
+
                     <Text style={[styles.bubbleText, { color: theme.textPrimary }]}>
                       {msg.text}
                     </Text>
@@ -255,7 +331,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                       {msg.followUps.map((prompt) => (
                         <Pressable
                           key={`${msg.id}-${prompt}`}
-                          onPress={() => sendPrompt(prompt)}
+                          onPress={() => void sendPrompt(prompt)}
                           style={[
                             styles.followUpChip,
                             { backgroundColor: theme.background, borderColor: theme.border },
@@ -271,6 +347,22 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                 </View>
               );
             })}
+
+            {isThinking && (
+              <View style={[styles.bubbleWrap, styles.botAlign]}>
+                <View
+                  style={[
+                    styles.thinkingBubble,
+                    { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                  ]}
+                >
+                  <ActivityIndicator size="small" color={theme.primaryBright} />
+                  <Text style={[styles.thinkingText, { color: theme.textSecondary }]}>
+                    {hasGeminiKey ? 'Thinking with Gemini...' : 'Calculating...'}
+                  </Text>
+                </View>
+              </View>
+            )}
           </ScrollView>
 
           {/* Quick Prompt Strip */}
@@ -283,7 +375,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
             {DEFAULT_AI_PROMPTS.map((q) => (
               <Pressable
                 key={q}
-                onPress={() => sendPrompt(q)}
+                onPress={() => void sendPrompt(q)}
                 style={[
                   styles.quickChip,
                   { backgroundColor: theme.background, borderColor: theme.border },
@@ -301,8 +393,12 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
             <TextInput
               value={input}
               onChangeText={setInput}
-              onSubmitEditing={() => sendPrompt(input)}
-              placeholder="Ask about EMIs, double-pay, salary, budget..."
+              onSubmitEditing={() => void sendPrompt(input)}
+              placeholder={
+                hasGeminiKey
+                  ? 'Ask Gemini anything about your money or EMIs...'
+                  : 'Ask about EMIs, double-pay, salary, budget...'
+              }
               placeholderTextColor={theme.textMuted}
               returnKeyType="send"
               style={[
@@ -316,8 +412,12 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
             />
             <Pressable
               accessibilityLabel="Send message to XTrack AI"
-              onPress={() => sendPrompt(input)}
-              style={[styles.sendBtn, { backgroundColor: theme.primary }]}
+              disabled={isThinking}
+              onPress={() => void sendPrompt(input)}
+              style={[
+                styles.sendBtn,
+                { backgroundColor: theme.primary, opacity: isThinking ? 0.6 : 1 },
+              ]}
             >
               <MaterialCommunityIcons
                 name="send"
@@ -358,6 +458,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    flex: 1,
+    paddingRight: 8,
   },
   aiAvatar: {
     width: 38,
@@ -415,9 +517,26 @@ const styles = StyleSheet.create({
     padding: 13,
     gap: 10,
   },
+  fallbackNote: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
   bubbleText: {
     fontSize: 13.5,
     lineHeight: 19.5,
+  },
+  thinkingBubble: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+  },
+  thinkingText: {
+    fontSize: 12.5,
+    fontWeight: '600',
   },
   highlightsRow: {
     flexDirection: 'row',

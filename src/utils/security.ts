@@ -5,39 +5,66 @@ import { Platform } from 'react-native';
 import { createSaltedPasscodeRecord, verifySaltedPasscodeRecord } from './hash';
 
 const PASSCODE_STORAGE_KEY = 'xtrack_vault_passcode_hash_v1';
+const GEMINI_API_KEY_STORAGE_KEY = 'xtrack_gemini_api_key_v1';
+
+async function setSecureItem(key: string, value: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    await AsyncStorage.setItem(key, value);
+    return;
+  }
+  await SecureStore.setItemAsync(key, value);
+}
+
+async function getSecureItem(key: string): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    return AsyncStorage.getItem(key);
+  }
+  return SecureStore.getItemAsync(key);
+}
+
+async function deleteSecureItem(key: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    await AsyncStorage.removeItem(key);
+    return;
+  }
+  await SecureStore.deleteItemAsync(key);
+}
 
 export async function saveVaultPasscode(passcode: string): Promise<void> {
   const record = createSaltedPasscodeRecord(passcode);
-  if (Platform.OS === 'web') {
-    await AsyncStorage.setItem(PASSCODE_STORAGE_KEY, record);
-    return;
-  }
-  await SecureStore.setItemAsync(PASSCODE_STORAGE_KEY, record);
+  await setSecureItem(PASSCODE_STORAGE_KEY, record);
 }
 
 export async function verifyVaultPasscode(passcode: string): Promise<boolean> {
-  const record =
-    Platform.OS === 'web'
-      ? await AsyncStorage.getItem(PASSCODE_STORAGE_KEY)
-      : await SecureStore.getItemAsync(PASSCODE_STORAGE_KEY);
+  const record = await getSecureItem(PASSCODE_STORAGE_KEY);
   if (!record) return false;
   return verifySaltedPasscodeRecord(passcode, record);
 }
 
 export async function hasVaultPasscode(): Promise<boolean> {
-  const record =
-    Platform.OS === 'web'
-      ? await AsyncStorage.getItem(PASSCODE_STORAGE_KEY)
-      : await SecureStore.getItemAsync(PASSCODE_STORAGE_KEY);
+  const record = await getSecureItem(PASSCODE_STORAGE_KEY);
   return Boolean(record);
 }
 
 export async function clearVaultPasscode(): Promise<void> {
-  if (Platform.OS === 'web') {
-    await AsyncStorage.removeItem(PASSCODE_STORAGE_KEY);
+  await deleteSecureItem(PASSCODE_STORAGE_KEY);
+}
+
+export async function saveGeminiApiKey(apiKey: string): Promise<void> {
+  const trimmed = apiKey.trim();
+  if (!trimmed) {
+    await clearGeminiApiKey();
     return;
   }
-  await SecureStore.deleteItemAsync(PASSCODE_STORAGE_KEY);
+  await setSecureItem(GEMINI_API_KEY_STORAGE_KEY, trimmed);
+}
+
+export async function getGeminiApiKey(): Promise<string | null> {
+  return getSecureItem(GEMINI_API_KEY_STORAGE_KEY);
+}
+
+export async function clearGeminiApiKey(): Promise<void> {
+  await deleteSecureItem(GEMINI_API_KEY_STORAGE_KEY);
 }
 
 export interface BiometricCapability {
