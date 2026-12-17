@@ -225,6 +225,10 @@ const AppShell: React.FC = () => {
                     onOpenAdd={() => openNewModal('expense')}
                     onOpenAddSalary={() => openNewModal('income', 'inc-salary')}
                     onOpenGuide={() => setFlowGuideVisible(true)}
+                    onOpenAi={() => {
+                      setAiInitialPrompt(null);
+                      setAiModalVisible(true);
+                    }}
                     onEditTransaction={openEditModal}
                     onNavigateTab={(tab) => setActiveTab(tab)}
                   />
@@ -291,9 +295,11 @@ const AppShell: React.FC = () => {
                   resizeMode="contain"
                 />
               </View>
-              <View>
-                <Text style={[styles.appName, { color: theme.textPrimary }]}>XTrack</Text>
-                <Text style={[styles.tabSubtitle, { color: theme.textMuted }]}>
+              <View style={styles.brandTextWrap}>
+                <Text numberOfLines={1} style={[styles.appName, { color: theme.textPrimary }]}>
+                  XTrack
+                </Text>
+                <Text numberOfLines={1} style={[styles.tabSubtitle, { color: theme.textMuted }]}>
                   {currentTabMeta.subtitle}
                 </Text>
               </View>
@@ -460,12 +466,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
+    gap: 8,
   },
   brandRow: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
+    gap: 10,
+  },
+  brandTextWrap: {
+    flex: 1,
+    minWidth: 0,
   },
   logoBadge: {
     width: 36,

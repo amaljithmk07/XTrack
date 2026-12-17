@@ -17,6 +17,7 @@ interface HomeScreenProps {
   onOpenAdd: () => void;
   onOpenAddSalary: () => void;
   onOpenGuide: () => void;
+  onOpenAi: () => void;
   onEditTransaction: (tx: Transaction) => void;
   onNavigateTab: (tab: 'transactions' | 'analytics' | 'emis' | 'settings') => void;
 }
@@ -25,6 +26,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenAdd,
   onOpenAddSalary,
   onOpenGuide,
+  onOpenAi,
   onEditTransaction,
   onNavigateTab,
 }) => {
@@ -212,6 +214,38 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>Smart EMI</Text>
         </Pressable>
       </View>
+
+      {/* Direct XTrack AI Coach Banner */}
+      <Pressable
+        accessibilityLabel="Chat with XTrack AI Coach"
+        onPress={onOpenAi}
+        style={({ pressed }) => [
+          styles.aiBannerCard,
+          {
+            backgroundColor: theme.surface,
+            borderColor: theme.borderGold,
+            opacity: pressed ? 0.86 : 1,
+          },
+        ]}
+      >
+        <View style={[styles.aiBannerIcon, { backgroundColor: theme.primarySoft, borderColor: theme.glassActiveBorder }]}>
+          <MaterialCommunityIcons name="robot-happy-outline" size={20} color={theme.primaryBright} />
+        </View>
+        <View style={styles.aiBannerBody}>
+          <Text style={[styles.aiBannerTitle, { color: theme.textPrimary }]}>
+            Ask XTrack AI Coach
+          </Text>
+          <Text numberOfLines={1} style={[styles.aiBannerSub, { color: theme.textSecondary }]}>
+            EMI double-pay, salary coach & Gemini chat
+          </Text>
+        </View>
+        <View style={[styles.aiBannerPill, { backgroundColor: theme.primary }]}>
+          <Text style={[styles.aiBannerPillText, { color: theme.primaryTextOnGold }]}>
+            Chat
+          </Text>
+          <MaterialCommunityIcons name="arrow-right" size={14} color={theme.primaryTextOnGold} />
+        </View>
+      </Pressable>
 
       {/* Guided Getting Started Flow (shown until salary & first expense are logged) */}
       {showQuickStart && (
@@ -614,6 +648,50 @@ const styles = StyleSheet.create({
   miniFlowText: {
     fontSize: 13,
     fontWeight: '700',
+  },
+  aiBannerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 20,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+  },
+  aiBannerIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  aiBannerBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  aiBannerTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  aiBannerSub: {
+    fontSize: 11.5,
+  },
+  aiBannerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 14,
+  },
+  aiBannerPillText: {
+    fontSize: 12,
+    fontWeight: '800',
   },
   section: {
     gap: 10,
