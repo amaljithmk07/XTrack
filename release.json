@@ -1,6 +1,6 @@
 {
-  "version": "1.2.1",
-  "changelog": "XTrack AI Coach with live Google Gemini (BYOK) + offline fallback, plus Double-EMI, Rollover Cascade, and +5%/yr Step-Up payoff tactics.",
-  "apkUrl": "https://6slxkizhz5ifnqbs.public.blob.vercel-storage.com/xtrack-v1.2.1.apk",
+  "version": "1.2.2",
+  "changelog": "Fixed Android startup splash screen (removed stock wireframe graphic; now opens cleanly with centered Gold XTrack logo on deep Obsidian).",
+  "apkUrl": "https://6slxkizhz5ifnqbs.public.blob.vercel-storage.com/xtrack-v1.2.2.apk",
   "apkSize": "71.4 MB"
 }

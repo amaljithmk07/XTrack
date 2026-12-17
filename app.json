@@ -2,11 +2,16 @@
   "expo": {
     "name": "Xtrack",
     "slug": "xtrack",
-    "version": "1.2.1",
+    "version": "1.2.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#050507"
+    },
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#070709",
+    "backgroundColor": "#050507",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.xtrack.app"
