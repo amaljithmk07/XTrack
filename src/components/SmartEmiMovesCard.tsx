@@ -128,24 +128,22 @@ export const SmartEmiMovesCard: React.FC<SmartEmiMovesCardProps> = ({
     <View
       style={[
         styles.card,
-        { backgroundColor: theme.surface, borderColor: theme.border },
+        { backgroundColor: theme.surfaceVariant, borderColor: theme.border },
       ]}
     >
-      <View style={[styles.topRim, { backgroundColor: theme.glassTopHighlight }]} />
-
       <Pressable
         onPress={() => setExpanded((prev) => !prev)}
         style={styles.headerRow}
       >
         <View style={styles.headerLeft}>
-          <View style={[styles.iconCircle, { backgroundColor: theme.primarySoft, borderColor: theme.glassActiveBorder }]}>
-            <MaterialCommunityIcons name="lightning-bolt" size={18} color={theme.primaryBright} />
+          <View style={[styles.iconCircle, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <MaterialCommunityIcons name="lightning-bolt" size={18} color={theme.isDark ? theme.primaryBright : theme.primary} />
           </View>
           <View style={styles.headerTextWrap}>
             <Text style={[styles.title, { color: theme.textPrimary }]}>
-              Smart EMI Payoff Moves
+              Smart EMI payoff lab
             </Text>
-            <Text style={[styles.subtitle, { color: theme.textMuted }]}>
+            <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
               {selectedLoan
                 ? 'Cut interest & finish loans sooner with smart prepayments'
                 : 'Proven rules to pay off loans faster & save interest'}
@@ -166,7 +164,7 @@ export const SmartEmiMovesCard: React.FC<SmartEmiMovesCardProps> = ({
             <View
               style={[
                 styles.simBox,
-                { backgroundColor: theme.heroBg, borderColor: theme.borderGold },
+                { backgroundColor: theme.surface, borderColor: theme.border },
               ]}
             >
               <View style={styles.simTopRow}>
@@ -174,10 +172,10 @@ export const SmartEmiMovesCard: React.FC<SmartEmiMovesCardProps> = ({
                   <MaterialCommunityIcons
                     name="calculator-variant-outline"
                     size={15}
-                    color={theme.primaryBright}
+                    color={theme.isDark ? theme.primaryBright : theme.primary}
                   />
-                  <Text style={[styles.simTitle, { color: theme.primaryBright }]}>
-                    SMART MOVE SIMULATOR
+                  <Text style={[styles.simTitle, { color: theme.isDark ? theme.primaryBright : theme.primary }]}>
+                    PAYOFF SIMULATOR
                   </Text>
                 </View>
                 <Text style={[styles.simRateTag, { color: theme.textSecondary }]}>
@@ -309,29 +307,29 @@ export const SmartEmiMovesCard: React.FC<SmartEmiMovesCardProps> = ({
               <View
                 style={[
                   styles.simStatsRow,
-                  { backgroundColor: 'rgba(255,255,255,0.03)', borderColor: theme.border },
+                  { backgroundColor: theme.surfaceLow, borderColor: theme.border },
                 ]}
               >
                 <View style={styles.simStat}>
-                  <Text style={[styles.simStatLabel, { color: theme.textMuted }]}>
+                  <Text style={[styles.simStatLabel, { color: theme.textSecondary }]}>
                     Interest Saved
                   </Text>
                   <Text style={[styles.simStatVal, { color: theme.income }]}>
                     {formatCurrency(simulation.interestSaved, currency)}
                   </Text>
                 </View>
-                <View style={[styles.simDivider, { backgroundColor: theme.borderGold }]} />
+                <View style={[styles.simDivider, { backgroundColor: theme.border }]} />
                 <View style={styles.simStat}>
-                  <Text style={[styles.simStatLabel, { color: theme.textMuted }]}>
+                  <Text style={[styles.simStatLabel, { color: theme.textSecondary }]}>
                     Time Cut
                   </Text>
-                  <Text style={[styles.simStatVal, { color: theme.primaryBright }]}>
+                  <Text style={[styles.simStatVal, { color: theme.isDark ? theme.primaryBright : theme.primary }]}>
                     {simulation.monthsSaved} mo
                   </Text>
                 </View>
-                <View style={[styles.simDivider, { backgroundColor: theme.borderGold }]} />
+                <View style={[styles.simDivider, { backgroundColor: theme.border }]} />
                 <View style={styles.simStat}>
-                  <Text style={[styles.simStatLabel, { color: theme.textMuted }]}>
+                  <Text style={[styles.simStatLabel, { color: theme.textSecondary }]}>
                     New Tenure
                   </Text>
                   <Text style={[styles.simStatVal, { color: theme.textPrimary }]}>

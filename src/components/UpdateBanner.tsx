@@ -29,18 +29,16 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({ release, onDismiss }
       style={[
         styles.banner,
         {
-          backgroundColor: theme.heroBg,
-          borderColor: theme.borderGold,
+          backgroundColor: theme.surfaceVariant,
+          borderColor: theme.border,
         },
       ]}
     >
-      <View style={[styles.topRim, { backgroundColor: theme.glassTopHighlight }]} />
-
-      <View style={[styles.iconWrap, { backgroundColor: theme.primarySoft, borderColor: theme.glassActiveBorder }]}>
+      <View style={[styles.iconWrap, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <MaterialCommunityIcons
           name={isWeb ? 'creation' : 'cellphone-arrow-down'}
           size={18}
-          color={theme.primaryBright}
+          color={theme.isDark ? theme.primaryBright : theme.primary}
         />
       </View>
 
@@ -49,8 +47,8 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({ release, onDismiss }
           <Text style={[styles.title, { color: theme.textPrimary }]}>
             Update Available
           </Text>
-          <View style={[styles.versionPill, { backgroundColor: theme.primarySoft }]}>
-            <Text style={[styles.versionText, { color: theme.primaryBright }]}>
+          <View style={[styles.versionPill, { backgroundColor: theme.incomeSoft }]}>
+            <Text style={[styles.versionText, { color: theme.incomeBadgeText }]}>
               v{release.version}
             </Text>
           </View>

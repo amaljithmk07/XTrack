@@ -10,18 +10,21 @@ interface MetallicCardProps {
 }
 
 /**
- * Brushed obsidian & champagne-gold metallic surface with soft radial sheen
- * and top glass specular highlight for flagship FinTech hero cards.
+ * Stitch Precision Ledger Deep Cobalt hero surface with subtle tonal sheen
+ * and crisp hairline border.
  */
 export const MetallicCard: React.FC<MetallicCardProps> = ({
   children,
   style,
-  borderRadius = 26,
+  borderRadius = 14,
 }) => {
   const { theme } = useExpenses();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const baseGradId = `metal-base-${uid}`;
-  const glowGradId = `metal-glow-${uid}`;
+  const baseGradId = `cobalt-base-${uid}`;
+  const glowGradId = `cobalt-glow-${uid}`;
+
+  const gradStart = theme.isDark ? '#122B72' : '#0037B0';
+  const gradEnd = theme.isDark ? '#1D4ED8' : '#0D43C7';
 
   return (
     <View
@@ -39,23 +42,18 @@ export const MetallicCard: React.FC<MetallicCardProps> = ({
         <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
           <Defs>
             <LinearGradient id={baseGradId} x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor="#1B1811" stopOpacity="1" />
-              <Stop offset="0.48" stopColor="#0E0D11" stopOpacity="1" />
-              <Stop offset="1" stopColor="#16130C" stopOpacity="1" />
+              <Stop offset="0" stopColor={gradStart} stopOpacity="1" />
+              <Stop offset="1" stopColor={gradEnd} stopOpacity="1" />
             </LinearGradient>
-            <RadialGradient id={glowGradId} cx="0.86" cy="0.14" r="0.72">
-              <Stop offset="0" stopColor="#E6C365" stopOpacity="0.24" />
-              <Stop offset="0.55" stopColor="#C8A03B" stopOpacity="0.06" />
-              <Stop offset="1" stopColor="#000000" stopOpacity="0" />
+            <RadialGradient id={glowGradId} cx="0.9" cy="0.1" r="0.68">
+              <Stop offset="0" stopColor="#CAD3FF" stopOpacity="0.16" />
+              <Stop offset="1" stopColor="#0037B0" stopOpacity="0" />
             </RadialGradient>
           </Defs>
           <Rect x="0" y="0" width="100" height="100" fill={`url(#${baseGradId})`} />
           <Rect x="0" y="0" width="100" height="100" fill={`url(#${glowGradId})`} />
         </Svg>
       </View>
-
-      {/* Top specular metallic hairline */}
-      <View pointerEvents="none" style={styles.topSpecular} />
 
       {children}
     </View>
@@ -68,18 +66,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: 'hidden',
     position: 'relative',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.42,
-    shadowRadius: 24,
-    elevation: 8,
-  },
-  topSpecular: {
-    position: 'absolute',
-    top: 0,
-    left: 24,
-    right: 24,
-    height: 1,
-    backgroundColor: 'rgba(247, 221, 141, 0.36)',
   },
 });

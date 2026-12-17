@@ -9,7 +9,6 @@ import {
   View,
 } from 'react-native';
 import { AddEmiModal } from '../components/AddEmiModal';
-import { MetallicCard } from '../components/MetallicCard';
 import { SheetHandle } from '../components/SheetHandle';
 import { SmartEmiMovesCard } from '../components/SmartEmiMovesCard';
 import { useExpenses } from '../context/ExpenseContext';
@@ -30,6 +29,7 @@ interface EmiScreenProps {
 export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
   const { data, selectedMonth, theme, payNextEmiInstallment, deleteEmi } = useExpenses();
   const currency = data.settings.currency;
+  const primaryTone = theme.isDark ? theme.primaryBright : theme.primary;
 
   const [emiModalOpen, setEmiModalOpen] = useState(false);
   const [editingEmi, setEditingEmi] = useState<EmiLoan | null>(null);
@@ -70,118 +70,157 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
     );
   };
 
+  const completedCount = useMemo(
+    () => data.emis.filter((e) => calculateEmiSummary(e).isCompleted).length,
+    [data.emis]
+  );
+  const activeCount = data.emis.length - completedCount;
+
   return (
     <View style={[styles.screen, { backgroundColor: theme.background }]}>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Metallic EMI Summary Hero */}
-        <MetallicCard style={styles.heroCard}>
-          <View style={styles.heroTop}>
-            <View>
-              <Text style={[styles.heroLabel, { color: theme.heroSubtle }]}>
-                MONTHLY EMI OUTFLOW
-              </Text>
-              <Text style={[styles.heroAmount, { color: theme.heroText }]}>
-                {formatCurrency(stats.totalMonthlyEmi, currency)}
-                <Text style={[styles.perMonth, { color: theme.heroSubtle }]}>/mo</Text>
-              </Text>
-            </View>
-            {monthSummary.income > 0 && (
-              <View
-                style={[
-                  styles.ratioPill,
-                  {
-                    backgroundColor:
-                      emiIncomeRatio > 40 ? theme.expenseSoft : theme.incomeSoft,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.ratioText,
-                    { color: emiIncomeRatio > 40 ? theme.expense : theme.income },
-                  ]}
-                >
-                  {emiIncomeRatio.toFixed(0)}% of income
-                </Text>
-              </View>
-            )}
+        {/* Heading + Add Loan CTA */}
+        <View style={styles.topHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.pageTitle, { color: theme.textPrimary }]}>
+              EMI tracker
+            </Text>
+            <Text style={[styles.pageSub, { color: theme.textSecondary }]}>
+              {activeCount} active loan{activeCount === 1 ? '' : 's'} ·{' '}
+              {formatCurrency(stats.totalMonthlyEmi, currency)} due/mo
+            </Text>
           </View>
-
-          <View style={styles.statsRow}>
-            <View style={styles.statBox}>
-              <Text style={[styles.statLabel, { color: theme.textSecondary }]}>Principal Left</Text>
-              <Text style={[styles.statVal, { color: theme.heroText }]}>
-                {formatCurrency(stats.totalRemainingPrincipal, currency)}
-              </Text>
-            </View>
-            <View style={styles.dividerV} />
-            <View style={styles.statBox}>
-              <Text style={[styles.statLabel, { color: theme.textSecondary }]}>Interest Left</Text>
-              <Text style={[styles.statVal, { color: theme.heroText }]}>
-                {formatCurrency(stats.totalRemainingInterest, currency)}
-              </Text>
-            </View>
-            <View style={styles.dividerV} />
-            <View style={styles.statBox}>
-              <Text style={[styles.statLabel, { color: theme.textSecondary }]}>Avg Rate</Text>
-              <Text style={[styles.statVal, { color: theme.primaryBright }]}>
-                {stats.weightedAverageRate}%
-              </Text>
-            </View>
-          </View>
-
-          {stats.nextUpcomingDue && (
-            <View
-              style={[
-                styles.heroDueStrip,
-                {
-                  backgroundColor:
-                    stats.overdueCount > 0
-                      ? theme.expenseSoft
-                      : 'rgba(223, 185, 76, 0.12)',
-                  borderColor:
-                    stats.overdueCount > 0 ? theme.expense : theme.borderGold,
-                },
-              ]}
-            >
-              <MaterialCommunityIcons
-                name={stats.overdueCount > 0 ? 'alert-circle-outline' : 'calendar-clock-outline'}
-                size={15}
-                color={stats.overdueCount > 0 ? theme.expense : theme.primaryBright}
-              />
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.heroDueText,
-                  { color: stats.overdueCount > 0 ? theme.expense : theme.heroText },
-                ]}
-              >
-                {stats.overdueCount > 0
-                  ? `${stats.overdueCount} Overdue · Next: ${stats.nextUpcomingDue.name} (${stats.nextUpcomingDue.dueDateISO})${stats.totalLatePenalty > 0 ? ` · +${formatCurrency(stats.totalLatePenalty, currency)} penalty` : ''}`
-                  : `Next EMI: ${stats.nextUpcomingDue.name} on ${stats.nextUpcomingDue.dueDateISO} (${formatCurrency(stats.nextUpcomingDue.amount, currency)})`}
-              </Text>
-            </View>
-          )}
-        </MetallicCard>
-
-        {/* Header Row */}
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>
-            EMIs & Loans ({data.emis.length})
-          </Text>
           <Pressable
             onPress={() => {
               setEditingEmi(null);
               setEmiModalOpen(true);
             }}
-            style={[styles.addBtn, { backgroundColor: theme.primary }]}
+            style={({ pressed }) => [
+              styles.addBtn,
+              { backgroundColor: theme.primary, opacity: pressed ? 0.88 : 1 },
+            ]}
           >
-            <MaterialCommunityIcons name="plus" size={16} color={theme.primaryTextOnGold} />
-            <Text style={[styles.addBtnText, { color: theme.primaryTextOnGold }]}>Add EMI</Text>
+            <MaterialCommunityIcons name="plus" size={16} color="#FFFFFF" />
+            <Text style={styles.addBtnText}>Add Loan</Text>
           </Pressable>
+        </View>
+
+        {/* 2x2 EMI Stats Bento */}
+        <View style={styles.bentoGrid}>
+          <View
+            style={[
+              styles.bentoCell,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
+          >
+            <Text style={[styles.bentoLabel, { color: theme.textSecondary }]}>
+              Monthly outflow
+            </Text>
+            <Text style={[styles.bentoVal, { color: theme.textPrimary }]}>
+              {formatCurrency(stats.totalMonthlyEmi, currency)}
+            </Text>
+            <Text style={[styles.bentoHint, { color: primaryTone }]}>
+              {monthSummary.income > 0
+                ? `${emiIncomeRatio.toFixed(0)}% of salary`
+                : 'Add salary for ratio'}
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.bentoCell,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
+          >
+            <Text style={[styles.bentoLabel, { color: theme.textSecondary }]}>
+              Principal left
+            </Text>
+            <Text style={[styles.bentoVal, { color: theme.textPrimary }]}>
+              {formatCurrency(stats.totalRemainingPrincipal, currency)}
+            </Text>
+            <Text style={[styles.bentoHint, { color: theme.income }]}>
+              {completedCount} of {data.emis.length} completed
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.bentoCell,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
+          >
+            <Text style={[styles.bentoLabel, { color: theme.textSecondary }]}>
+              Interest left
+            </Text>
+            <Text style={[styles.bentoVal, { color: theme.textPrimary }]}>
+              {formatCurrency(stats.totalRemainingInterest, currency)}
+            </Text>
+            <Text style={[styles.bentoHint, { color: theme.textSecondary }]}>
+              Across {activeCount} active
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.bentoCell,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
+          >
+            <Text style={[styles.bentoLabel, { color: theme.textSecondary }]}>
+              Avg rate
+            </Text>
+            <Text style={[styles.bentoVal, { color: theme.textPrimary }]}>
+              {stats.weightedAverageRate}%
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.bentoHint,
+                { color: stats.overdueCount > 0 ? theme.expense : theme.warning },
+              ]}
+            >
+              {stats.overdueCount > 0
+                ? `${stats.overdueCount} overdue`
+                : stats.nextUpcomingDue
+                ? `Next: ${stats.nextUpcomingDue.dueDateISO}`
+                : 'No upcoming dues'}
+            </Text>
+          </View>
+        </View>
+
+        {/* Live Overdue / Penalty Alert */}
+        {stats.overdueCount > 0 && (
+          <View
+            style={[
+              styles.alertBanner,
+              { backgroundColor: theme.expenseSoft, borderColor: theme.expense },
+            ]}
+          >
+            <MaterialCommunityIcons name="alert-circle-outline" size={18} color={theme.expense} />
+            <Text style={[styles.alertText, { color: theme.expense }]}>
+              {stats.overdueCount} overdue EMI{stats.overdueCount === 1 ? '' : 's'}
+              {stats.totalLatePenalty > 0
+                ? ` · Est. late fee +${formatCurrency(stats.totalLatePenalty, currency)}`
+                : ''}
+            </Text>
+          </View>
+        )}
+
+        {/* Smart EMI Payoff Lab */}
+        <SmartEmiMovesCard
+          emis={data.emis}
+          monthlyIncome={monthSummary.income}
+          onAskAi={onAskAi}
+        />
+
+        {/* Active Loans Section */}
+        <View style={styles.sectionHeader}>
+          <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>
+            Active loans ({data.emis.length})
+          </Text>
         </View>
 
         {data.emis.length === 0 ? (
@@ -192,17 +231,17 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
             }}
             style={[
               styles.emptyCard,
-              { backgroundColor: theme.surface, borderColor: theme.borderGold },
+              { backgroundColor: theme.surface, borderColor: theme.border },
             ]}
           >
-            <View style={[styles.emptyIconCircle, { backgroundColor: theme.primarySoft }]}>
-              <MaterialCommunityIcons name="percent-outline" size={26} color={theme.primaryBright} />
+            <View style={[styles.emptyIconCircle, { backgroundColor: theme.surfaceVariant }]}>
+              <MaterialCommunityIcons name="percent-outline" size={24} color={primaryTone} />
             </View>
             <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>
               No EMIs added yet
             </Text>
-            <Text style={[styles.emptySub, { color: theme.textMuted }]}>
-              Track home loans, car loans, or no-cost EMIs with interest rate, monthly outflow, and full schedule.
+            <Text style={[styles.emptySub, { color: theme.textSecondary }]}>
+              Track home loans (up to 40 years), car loans, or no-cost EMIs with interest rate, next due date, and late penalties.
             </Text>
           </Pressable>
         ) : (
@@ -210,6 +249,22 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
             {data.emis.map((emi) => {
               const summary = calculateEmiSummary(emi);
               const fillPct = `${Math.min(100, Math.round(summary.progressRatio * 100))}%` as `${number}%`;
+              const remainingCount = Math.max(0, emi.tenureMonths - emi.paidInstallments);
+
+              const statusBadge = summary.isCompleted
+                ? { label: 'Paid off', bg: theme.incomeSoft, fg: theme.incomeBadgeText }
+                : summary.isOverdue
+                ? { label: 'Overdue', bg: theme.expenseSoft, fg: theme.expense }
+                : summary.daysUntilDue !== null && summary.daysUntilDue <= 3
+                ? { label: 'Due soon', bg: theme.expenseSoft, fg: theme.expense }
+                : { label: 'Upcoming', bg: theme.surfaceElevated, fg: theme.textSecondary };
+
+              const tenureNote =
+                emi.tenureMonths >= 24
+                  ? `${remainingCount} of ${emi.tenureMonths} (${(emi.tenureMonths / 12).toFixed(
+                      emi.tenureMonths % 12 === 0 ? 0 : 1
+                    )}y)`
+                  : `${remainingCount} of ${emi.tenureMonths} left`;
 
               return (
                 <Pressable
@@ -224,68 +279,37 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                   ]}
                 >
                   <View style={styles.emiHeader}>
-                    <View style={styles.emiTitleWrap}>
+                    <View style={{ flex: 1 }}>
                       <Text style={[styles.emiName, { color: theme.textPrimary }]}>
                         {emi.name}
                       </Text>
-                      <Text style={[styles.emiSub, { color: theme.textMuted }]}>
+                      <Text style={[styles.emiSub, { color: theme.textSecondary }]}>
                         {emi.lender ? `${emi.lender} · ` : ''}
-                        Principal {formatCurrency(emi.principal, currency)}
-                      </Text>
-                    </View>
-                    <View
-                      style={[
-                        styles.rateBadge,
-                        {
-                          backgroundColor:
-                            emi.annualInterestRate === 0
-                              ? theme.incomeSoft
-                              : emi.annualInterestRate >= 12
-                              ? theme.expenseSoft
-                              : theme.primarySoft,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.rateText,
-                          {
-                            color:
-                              emi.annualInterestRate === 0
-                                ? theme.income
-                                : emi.annualInterestRate >= 12
-                                ? theme.expense
-                                : theme.primary,
-                          },
-                        ]}
-                      >
+                        {tenureNote} ·{' '}
                         {emi.annualInterestRate === 0
                           ? '0% No-Cost'
-                          : `${emi.annualInterestRate}% p.a.`}
+                          : `${emi.annualInterestRate}%`}
+                      </Text>
+                    </View>
+                    <View style={[styles.statusBadge, { backgroundColor: statusBadge.bg }]}>
+                      <Text style={[styles.statusBadgeText, { color: statusBadge.fg }]}>
+                        {statusBadge.label}
                       </Text>
                     </View>
                   </View>
 
-                  <View style={styles.emiMid}>
-                    <View>
-                      <Text style={[styles.emiMonthlyLabel, { color: theme.textMuted }]}>
-                        Monthly EMI
-                      </Text>
-                      <Text style={[styles.emiMonthlyVal, { color: theme.textPrimary }]}>
-                        {formatCurrency(summary.monthlyEmi, currency)}
-                      </Text>
-                    </View>
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={[styles.emiMonthlyLabel, { color: theme.textMuted }]}>
-                        Total Interest
-                      </Text>
-                      <Text style={[styles.emiInterestVal, { color: theme.expense }]}>
-                        {formatCurrency(summary.totalInterest, currency)}
-                      </Text>
-                    </View>
+                  <View style={styles.emiNumbersRow}>
+                    <Text style={[styles.emiMonthlyVal, { color: theme.textPrimary }]}>
+                      {formatCurrency(summary.monthlyEmi, currency)}/mo
+                    </Text>
+                    <Text style={[styles.balanceText, { color: theme.textSecondary }]}>
+                      {summary.isCompleted
+                        ? 'Completed'
+                        : `Balance: ${formatCurrency(summary.remainingBalance, currency)}`}
+                    </Text>
                   </View>
 
-                  <View style={[styles.track, { backgroundColor: theme.background }]}>
+                  <View style={[styles.track, { backgroundColor: theme.surfaceElevated }]}>
                     <View
                       style={[
                         styles.fill,
@@ -297,20 +321,6 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                     />
                   </View>
 
-                  <View style={styles.emiMetaRow}>
-                    <Text style={[styles.metaText, { color: theme.textSecondary }]}>
-                      {emi.paidInstallments} / {emi.tenureMonths} paid
-                      {emi.tenureMonths >= 24
-                        ? ` (${(emi.tenureMonths / 12).toFixed(emi.tenureMonths % 12 === 0 ? 0 : 1)}y)`
-                        : ''}
-                    </Text>
-                    <Text style={[styles.metaText, { color: theme.textMuted }]}>
-                      {summary.isCompleted
-                        ? 'Completed'
-                        : `${formatCurrency(summary.remainingBalance, currency)} left`}
-                    </Text>
-                  </View>
-
                   {!summary.isCompleted && summary.nextDueDateISO && (
                     <View
                       style={[
@@ -320,7 +330,7 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                             ? summary.inGracePeriod
                               ? theme.warningSoft
                               : theme.expenseSoft
-                            : theme.surfaceElevated,
+                            : theme.surfaceLow,
                           borderColor: summary.isOverdue
                             ? summary.inGracePeriod
                               ? theme.warning
@@ -331,9 +341,7 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                     >
                       <MaterialCommunityIcons
                         name={
-                          summary.isOverdue
-                            ? 'alert-circle-outline'
-                            : 'calendar-check-outline'
+                          summary.isOverdue ? 'alert-circle-outline' : 'calendar-check-outline'
                         }
                         size={14}
                         color={
@@ -341,7 +349,7 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                             ? summary.inGracePeriod
                               ? theme.warning
                               : theme.expense
-                            : theme.primaryBright
+                            : primaryTone
                         }
                       />
                       <Text
@@ -376,17 +384,7 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                     </View>
                   )}
 
-                  <View style={[styles.actionRow, { borderTopColor: theme.border }]}>
-                    <Pressable
-                      onPress={() => setScheduleEmi(emi)}
-                      style={[styles.secondaryBtn, { borderColor: theme.border }]}
-                    >
-                      <MaterialCommunityIcons name="file-document-outline" size={14} color={theme.textSecondary} />
-                      <Text style={[styles.secondaryBtnText, { color: theme.textSecondary }]}>
-                        Schedule
-                      </Text>
-                    </Pressable>
-
+                  <View style={styles.actionRow}>
                     {!summary.isCompleted && (
                       <Pressable
                         onPress={() => handlePayNext(emi)}
@@ -394,45 +392,36 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                           styles.payBtn,
                           {
                             backgroundColor:
-                              summary.estimatedLatePenalty > 0
-                                ? theme.expenseSoft
-                                : theme.primarySoft,
-                            borderColor:
-                              summary.estimatedLatePenalty > 0
-                                ? theme.expense
-                                : theme.borderGold,
+                              summary.estimatedLatePenalty > 0 ? theme.expense : theme.primary,
                           },
                         ]}
                       >
-                        <MaterialCommunityIcons
-                          name="check-circle-outline"
-                          size={15}
-                          color={
-                            summary.estimatedLatePenalty > 0
-                              ? theme.expense
-                              : theme.primaryBright
-                          }
-                        />
-                        <Text
-                          style={[
-                            styles.payBtnText,
-                            {
-                              color:
-                                summary.estimatedLatePenalty > 0
-                                  ? theme.expense
-                                  : theme.primaryBright,
-                            },
-                          ]}
-                        >
+                        <Text style={styles.payBtnText}>
                           {summary.estimatedLatePenalty > 0
-                            ? `Pay #${emi.paidInstallments + 1} (${formatCurrency(summary.totalDueWithPenalty, currency)})`
+                            ? `Pay #${emi.paidInstallments + 1} (${formatCurrency(
+                                summary.totalDueWithPenalty,
+                                currency
+                              )})`
                             : `Pay EMI #${emi.paidInstallments + 1}`}
                         </Text>
                       </Pressable>
                     )}
 
                     <Pressable
+                      onPress={() => setScheduleEmi(emi)}
+                      style={[
+                        styles.secondaryBtn,
+                        { backgroundColor: theme.surfaceLow, borderColor: theme.border },
+                      ]}
+                    >
+                      <Text style={[styles.secondaryBtnText, { color: theme.textPrimary }]}>
+                        Schedule
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
                       hitSlop={8}
+                      accessibilityLabel={`Delete ${emi.name}`}
                       onPress={() =>
                         confirmAction(
                           'Delete EMI',
@@ -440,9 +429,16 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                           () => deleteEmi(emi.id)
                         )
                       }
-                      style={styles.iconDel}
+                      style={[
+                        styles.iconDel,
+                        { backgroundColor: theme.surfaceLow, borderColor: theme.border },
+                      ]}
                     >
-                      <MaterialCommunityIcons name="trash-can-outline" size={16} color={theme.textMuted} />
+                      <MaterialCommunityIcons
+                        name="trash-can-outline"
+                        size={16}
+                        color={theme.textSecondary}
+                      />
                     </Pressable>
                   </View>
                 </Pressable>
@@ -450,12 +446,6 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
             })}
           </View>
         )}
-
-        <SmartEmiMovesCard
-          emis={data.emis}
-          monthlyIncome={monthSummary.income}
-          onAskAi={onAskAi}
-        />
       </ScrollView>
 
       <AddEmiModal
@@ -472,7 +462,12 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
         onRequestClose={() => setScheduleEmi(null)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={[styles.scheduleSheet, { backgroundColor: theme.surface, borderColor: theme.glassBorder }]}>
+          <View
+            style={[
+              styles.scheduleSheet,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
+          >
             <SheetHandle theme={theme} />
             <View style={[styles.scheduleHeader, { borderBottomColor: theme.border }]}>
               <View>
@@ -480,7 +475,7 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                   {scheduleEmi?.name} Schedule
                 </Text>
                 {scheduleEmi && (
-                  <Text style={[styles.scheduleSub, { color: theme.textMuted }]}>
+                  <Text style={[styles.scheduleSub, { color: theme.textSecondary }]}>
                     {scheduleEmi.annualInterestRate}% p.a. · {scheduleEmi.tenureMonths} months
                   </Text>
                 )}
@@ -490,11 +485,11 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
               </Pressable>
             </View>
 
-            <View style={[styles.tableHeader, { backgroundColor: theme.background }]}>
-              <Text style={[styles.th, { width: 34, color: theme.textMuted }]}>#</Text>
-              <Text style={[styles.th, { flex: 1, color: theme.textMuted }]}>Principal</Text>
-              <Text style={[styles.th, { flex: 1, color: theme.textMuted }]}>Interest</Text>
-              <Text style={[styles.th, { flex: 1.1, textAlign: 'right', color: theme.textMuted }]}>
+            <View style={[styles.tableHeader, { backgroundColor: theme.surfaceLow }]}>
+              <Text style={[styles.th, { width: 34, color: theme.textSecondary }]}>#</Text>
+              <Text style={[styles.th, { flex: 1, color: theme.textSecondary }]}>Principal</Text>
+              <Text style={[styles.th, { flex: 1, color: theme.textSecondary }]}>Interest</Text>
+              <Text style={[styles.th, { flex: 1.1, textAlign: 'right', color: theme.textSecondary }]}>
                 Balance
               </Text>
             </View>
@@ -513,7 +508,12 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                       },
                     ]}
                   >
-                    <Text style={[styles.td, { width: 34, color: isPaid ? theme.income : theme.textSecondary }]}>
+                    <Text
+                      style={[
+                        styles.td,
+                        { width: 34, color: isPaid ? theme.income : theme.textSecondary },
+                      ]}
+                    >
                       {isPaid ? '✓' : row.monthIndex}
                     </Text>
                     <Text style={[styles.td, { flex: 1, color: theme.textPrimary }]}>
@@ -522,7 +522,12 @@ export const EmiScreen: React.FC<EmiScreenProps> = ({ onAskAi }) => {
                     <Text style={[styles.td, { flex: 1, color: theme.expense }]}>
                       {formatCurrency(row.interestComponent, currency)}
                     </Text>
-                    <Text style={[styles.td, { flex: 1.1, textAlign: 'right', color: theme.textSecondary }]}>
+                    <Text
+                      style={[
+                        styles.td,
+                        { flex: 1.1, textAlign: 'right', color: theme.textSecondary },
+                      ]}
+                    >
                       {formatCurrency(row.remainingBalance, currency)}
                     </Text>
                   </View>
@@ -542,97 +547,95 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 16,
-    paddingBottom: 116,
-    gap: 16,
+    paddingBottom: 112,
+    gap: 18,
   },
-  heroCard: {
-    padding: 20,
-    gap: 16,
-  },
-  heroTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 8,
-  },
-  heroLabel: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    letterSpacing: 1.4,
-  },
-  heroAmount: {
-    fontSize: 32,
-    fontWeight: '800',
-    letterSpacing: -0.7,
-    marginTop: 4,
-    fontVariant: ['tabular-nums'],
-  },
-  perMonth: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  ratioPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  ratioText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  statsRow: {
+  topHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.035)',
-    padding: 12,
+    justifyContent: 'space-between',
+    gap: 10,
   },
-  statBox: {
-    flex: 1,
-    gap: 3,
+  pageTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    letterSpacing: -0.3,
   },
-  statLabel: {
-    fontSize: 11,
+  pageSub: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+  },
+  addBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  bentoGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  bentoCell: {
+    width: '48.3%',
+    flexGrow: 1,
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 14,
+    gap: 4,
+  },
+  bentoLabel: {
+    fontSize: 12,
     fontWeight: '600',
   },
-  statVal: {
-    fontSize: 14,
+  bentoVal: {
+    fontSize: 17,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
-  dividerV: {
-    width: StyleSheet.hairlineWidth,
-    height: 30,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    opacity: 0.5,
-    marginHorizontal: 8,
+  bentoHint: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  alertBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  alertText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    flex: 1,
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginBottom: -6,
   },
   sectionTitle: {
     fontSize: 17,
     fontWeight: '700',
-  },
-  addBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 10,
-  },
-  addBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
+    letterSpacing: -0.2,
   },
   emptyCard: {
-    borderRadius: 18,
+    borderRadius: 12,
     borderWidth: 1,
-    padding: 26,
+    padding: 24,
     alignItems: 'center',
     gap: 8,
   },
@@ -642,10 +645,9 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
   },
   emptyTitle: {
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: '700',
   },
   emptySub: {
@@ -657,88 +659,58 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   emiCard: {
-    borderRadius: 18,
+    borderRadius: 12,
     borderWidth: 1,
     padding: 15,
-    gap: 12,
+    gap: 11,
   },
   emiHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'flex-start',
+    justifyContent: 'space-between',
     gap: 8,
   },
-  emiTitleWrap: {
-    flex: 1,
-    gap: 2,
-  },
   emiName: {
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: '700',
   },
   emiSub: {
     fontSize: 12,
-  },
-  rateBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  rateText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  emiMid: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  emiMonthlyLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  emiMonthlyVal: {
-    fontSize: 18,
-    fontWeight: '800',
+    marginTop: 2,
     fontVariant: ['tabular-nums'],
   },
-  emiInterestVal: {
-    fontSize: 15,
+  statusBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  statusBadgeText: {
+    fontSize: 11,
     fontWeight: '700',
+  },
+  emiNumbersRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  emiMonthlyVal: {
+    fontSize: 16,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  balanceText: {
+    fontSize: 12,
+    fontWeight: '500',
     fontVariant: ['tabular-nums'],
   },
   track: {
     height: 7,
-    borderRadius: 4,
+    borderRadius: 999,
     overflow: 'hidden',
   },
   fill: {
     height: '100%',
-    borderRadius: 4,
-  },
-  emiMetaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  metaText: {
-    fontSize: 12,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
-  heroDueStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  heroDueText: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
+    borderRadius: 999,
   },
   dueStatusPill: {
     flexDirection: 'row',
@@ -746,74 +718,79 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 7,
-    borderRadius: 11,
+    borderRadius: 8,
     borderWidth: 1,
+    flexWrap: 'wrap',
   },
   dueStatusText: {
-    flex: 1,
     fontSize: 11.5,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
+    fontWeight: '600',
+    flex: 1,
+    minWidth: 160,
   },
   lateRuleHint: {
-    fontSize: 10.5,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
+    fontSize: 11,
+    fontWeight: '500',
   },
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingTop: 10,
-    borderTopWidth: 1,
-  },
-  secondaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  secondaryBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
+    paddingTop: 2,
   },
   payBtn: {
     flex: 1,
-    flexDirection: 'row',
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 7,
-    borderRadius: 10,
-    borderWidth: 1,
   },
   payBtnText: {
-    fontSize: 12,
+    color: '#FFFFFF',
+    fontSize: 12.5,
     fontWeight: '700',
   },
+  secondaryBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryBtnText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
   iconDel: {
-    padding: 6,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    backgroundColor: 'rgba(0,0,0,0.55)',
     justifyContent: 'flex-end',
   },
   scheduleSheet: {
-    maxHeight: '82%',
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    borderCurve: 'continuous',
-    borderTopWidth: 1,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    maxHeight: '86%',
+    width: '100%',
+    maxWidth: 460,
+    alignSelf: 'center',
     overflow: 'hidden',
   },
   scheduleHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
     padding: 18,
     borderBottomWidth: 1,
   },
@@ -837,15 +814,15 @@ const styles = StyleSheet.create({
   },
   tableBody: {
     paddingHorizontal: 16,
-    paddingBottom: 28,
+    paddingBottom: 30,
   },
   tr: {
     flexDirection: 'row',
     paddingVertical: 10,
-    borderBottomWidth: 1,
+    borderBottomWidth: 0.6,
   },
   td: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },

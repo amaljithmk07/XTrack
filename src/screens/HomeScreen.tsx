@@ -10,6 +10,7 @@ import { useExpenses } from '../context/ExpenseContext';
 import { Transaction } from '../types/expense';
 import { analyzeSalaryAndSpend } from '../utils/advisor';
 import { confirmAction } from '../utils/dialogs';
+import { buildSmartEmiPlan } from '../utils/emi';
 import { calculateMonthlySummary, filterTransactions } from '../utils/finance';
 import { formatCurrency } from '../utils/format';
 
@@ -51,14 +52,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     [data.transactions, data.categories, selectedMonth, currency, data.emis]
   );
 
-  const recentTransactions = useMemo(
+  const monthTransactions = useMemo(
     () =>
       filterTransactions(
         data.transactions,
         { monthKey: selectedMonth },
         data.categories
-      ).slice(0, 5),
+      ),
     [data.transactions, selectedMonth, data.categories]
+  );
+
+  const recentTransactions = useMemo(
+    () => monthTransactions.slice(0, 5),
+    [monthTransactions]
+  );
+
+  const smartEmiPlan = useMemo(
+    () => buildSmartEmiPlan(data.emis, summary.income, currency),
+    [data.emis, summary.income, currency]
   );
 
   const categoryMap = useMemo(
@@ -72,10 +83,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const showQuickStart = !hasIncome || !hasExpense;
 
   const overallBudget = data.settings.overallMonthlyBudget;
-  const budgetRatio = overallBudget > 0 ? summary.expense / overallBudget : 0;
-  const budgetFill = `${Math.min(100, Math.round(budgetRatio * 100))}%` as `${number}%`;
-  const budgetColor =
-    budgetRatio >= 1 ? theme.expense : budgetRatio >= 0.8 ? theme.warning : theme.primary;
+  const spentPct = summary.income > 0 ? Math.round((summary.expense / summary.income) * 100) : 0;
+  const heroProgressRatio =
+    overallBudget > 0
+      ? Math.max(0, Math.min(1, 1 - summary.expense / overallBudget))
+      : summary.income > 0
+      ? Math.max(0, Math.min(1, summary.net / summary.income))
+      : 0;
+  const heroFill = `${Math.round(heroProgressRatio * 100)}%` as `${number}%`;
 
   const handleDelete = (tx: Transaction) => {
     confirmAction(
@@ -85,66 +100,72 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     );
   };
 
+  const surplusValue = summary.income > 0 ? Math.max(0, summary.net) : 0;
+  const coachStatusText =
+    salaryAnalysis.income <= 0
+      ? 'Add salary'
+      : salaryAnalysis.savingsPct >= 20
+      ? 'On track'
+      : salaryAnalysis.savingsPct >= 10
+      ? 'Steady'
+      : 'Tight';
+
   return (
     <ScrollView
       style={[styles.screen, { backgroundColor: theme.background }]}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      <MonthSelector />
+      {/* Month Switcher + Days Left Badge */}
+      <MonthSelector
+        rightBadgeText={
+          salaryAnalysis.daysLeftInMonth > 0 ? `${salaryAnalysis.daysLeftInMonth}d left` : undefined
+        }
+      />
 
-      {/* Metallic Obsidian & Gold Hero Card */}
-      <MetallicCard style={styles.heroCard}>
+      {/* Cobalt Hero Balance Card */}
+      <MetallicCard style={styles.heroCard} borderRadius={12}>
         <View style={styles.heroTop}>
-          <View>
-            <Text style={[styles.heroLabel, { color: theme.heroSubtle }]}>
-              LEFT THIS MONTH
-            </Text>
-            <Text style={[styles.heroBalance, { color: theme.heroText }]}>
-              {formatCurrency(summary.net, currency, true)}
-            </Text>
-          </View>
+          <Text style={[styles.heroLabel, { color: theme.heroSubtle }]}>
+            LEFT THIS MONTH
+          </Text>
           {salaryAnalysis.daysLeftInMonth > 0 && salaryAnalysis.income > 0 && (
-            <View
-              style={[
-                styles.savingsPill,
-                { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
-              ]}
-            >
-              <MaterialCommunityIcons name="speedometer" size={13} color={theme.primaryBright} />
-              <Text style={[styles.savingsText, { color: theme.primaryBright }]}>
-                {formatCurrency(salaryAnalysis.safeDailySpend, currency)}/day
+            <View style={[styles.safePill, { backgroundColor: theme.incomeSoft }]}>
+              <Text style={[styles.safePillText, { color: theme.incomeBadgeText }]}>
+                Safe: {formatCurrency(salaryAnalysis.safeDailySpend, currency)}/day
               </Text>
             </View>
           )}
         </View>
 
-        <View style={styles.cashflowRow}>
-          <View style={styles.cashflowBox}>
-            <View style={styles.cashflowHeader}>
-              <View style={[styles.arrowDot, { backgroundColor: theme.incomeSoft }]}>
-                <MaterialCommunityIcons name="arrow-bottom-left" size={13} color={theme.income} />
-              </View>
-              <Text style={[styles.cashflowCaption, { color: theme.textSecondary }]}>
-                Income
-              </Text>
-            </View>
+        <View style={styles.balanceGroup}>
+          <Text style={[styles.heroBalance, { color: theme.heroText }]}>
+            {formatCurrency(summary.net, currency, true)}
+          </Text>
+          <View style={[styles.heroTrack, { backgroundColor: theme.heroContainer }]}>
+            <View
+              style={[
+                styles.heroTrackFill,
+                { width: heroFill, backgroundColor: '#97F5CC' },
+              ]}
+            />
+          </View>
+        </View>
+
+        <View style={[styles.cashflowGrid, { backgroundColor: theme.heroContainer }]}>
+          <View style={styles.cashflowCol}>
+            <Text style={[styles.cashflowCaption, { color: theme.heroSubtle }]}>
+              Income
+            </Text>
             <Text style={[styles.cashflowAmount, { color: theme.heroText }]}>
               {formatCurrency(summary.income, currency)}
             </Text>
           </View>
 
-          <View style={styles.dividerV} />
-
-          <View style={styles.cashflowBox}>
-            <View style={styles.cashflowHeader}>
-              <View style={[styles.arrowDot, { backgroundColor: theme.expenseSoft }]}>
-                <MaterialCommunityIcons name="arrow-top-right" size={13} color={theme.expense} />
-              </View>
-              <Text style={[styles.cashflowCaption, { color: theme.textSecondary }]}>
-                Spent
-              </Text>
-            </View>
+          <View style={styles.cashflowCol}>
+            <Text style={[styles.cashflowCaption, { color: theme.heroSubtle }]}>
+              {summary.income > 0 ? `Spent (${spentPct}%)` : 'Spent'}
+            </Text>
             <Text style={[styles.cashflowAmount, { color: theme.heroText }]}>
               {formatCurrency(summary.expense, currency)}
             </Text>
@@ -152,102 +173,130 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </View>
 
         {overallBudget > 0 && (
-          <View style={styles.budgetBox}>
-            <View style={styles.budgetHeader}>
-              <Text style={[styles.budgetLabel, { color: theme.heroSubtle }]}>
-                Monthly Limit
-              </Text>
-              <Text style={[styles.budgetLabel, { color: theme.heroSubtle }]}>
-                {formatCurrency(summary.expense, currency)} / {formatCurrency(overallBudget, currency)}
-              </Text>
-            </View>
-            <View style={[styles.budgetTrack, { backgroundColor: 'rgba(255,255,255,0.09)' }]}>
-              <View
-                style={[
-                  styles.budgetFill,
-                  { width: budgetFill, backgroundColor: budgetColor },
-                ]}
-              />
-            </View>
+          <View style={styles.budgetRow}>
+            <Text style={[styles.budgetSubText, { color: theme.heroSubtle }]}>
+              Monthly limit: {formatCurrency(summary.expense, currency)} /{' '}
+              {formatCurrency(overallBudget, currency)}
+            </Text>
           </View>
         )}
       </MetallicCard>
 
-      {/* Quick Action Strip */}
+      {/* 3-Button Quick Action Strip */}
       <View style={styles.quickStrip}>
-        <Pressable
-          onPress={onOpenAddSalary}
-          style={({ pressed }) => [
-            styles.quickBtn,
-            { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.8 : 1 },
-          ]}
-        >
-          <View style={[styles.quickIcon, { backgroundColor: theme.incomeSoft }]}>
-            <MaterialCommunityIcons name="arrow-bottom-left" size={16} color={theme.income} />
-          </View>
-          <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>Add Salary</Text>
-        </Pressable>
-
         <Pressable
           onPress={onOpenAdd}
           style={({ pressed }) => [
             styles.quickBtn,
-            { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.8 : 1 },
+            { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.85 : 1 },
           ]}
         >
-          <View style={[styles.quickIcon, { backgroundColor: theme.primarySoft }]}>
-            <MaterialCommunityIcons name="plus" size={17} color={theme.primaryBright} />
-          </View>
+          <MaterialCommunityIcons
+            name="plus-circle-outline"
+            size={20}
+            color={theme.isDark ? theme.primaryBright : theme.primary}
+          />
           <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>Log Expense</Text>
+        </Pressable>
+
+        <Pressable
+          onPress={onOpenAddSalary}
+          style={({ pressed }) => [
+            styles.quickBtn,
+            { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.85 : 1 },
+          ]}
+        >
+          <MaterialCommunityIcons name="wallet-plus-outline" size={20} color={theme.income} />
+          <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>Add Salary</Text>
         </Pressable>
 
         <Pressable
           onPress={() => onNavigateTab('emis')}
           style={({ pressed }) => [
             styles.quickBtn,
-            { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.8 : 1 },
+            { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.85 : 1 },
           ]}
         >
-          <View style={[styles.quickIcon, { backgroundColor: theme.warningSoft }]}>
-            <MaterialCommunityIcons name="lightning-bolt" size={16} color={theme.primaryBright} />
-          </View>
+          <MaterialCommunityIcons name="lightning-bolt" size={20} color={theme.warning} />
           <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>Smart EMI</Text>
         </Pressable>
       </View>
 
-      {/* Direct XTrack AI Coach Banner */}
-      <Pressable
-        accessibilityLabel="Chat with XTrack AI Coach"
-        onPress={onOpenAi}
-        style={({ pressed }) => [
-          styles.aiBannerCard,
-          {
-            backgroundColor: theme.surface,
-            borderColor: theme.borderGold,
-            opacity: pressed ? 0.86 : 1,
-          },
-        ]}
-      >
-        <View style={[styles.aiBannerIcon, { backgroundColor: theme.primarySoft, borderColor: theme.glassActiveBorder }]}>
-          <MaterialCommunityIcons name="robot-happy-outline" size={20} color={theme.primaryBright} />
-        </View>
-        <View style={styles.aiBannerBody}>
-          <Text style={[styles.aiBannerTitle, { color: theme.textPrimary }]}>
-            Ask XTrack AI Coach
-          </Text>
-          <Text numberOfLines={1} style={[styles.aiBannerSub, { color: theme.textSecondary }]}>
-            EMI double-pay, salary coach & Gemini chat
-          </Text>
-        </View>
-        <View style={[styles.aiBannerPill, { backgroundColor: theme.primary }]}>
-          <Text style={[styles.aiBannerPillText, { color: theme.primaryTextOnGold }]}>
-            Chat
-          </Text>
-          <MaterialCommunityIcons name="arrow-right" size={14} color={theme.primaryTextOnGold} />
-        </View>
-      </Pressable>
+      {/* 2-Column Bento: 50/30/20 Baseline + AI Coach */}
+      <View style={styles.bentoRow}>
+        <Pressable
+          onPress={() => onNavigateTab('analytics')}
+          style={({ pressed }) => [
+            styles.bentoCard,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
+              opacity: pressed ? 0.88 : 1,
+            },
+          ]}
+        >
+          <View style={styles.bentoTop}>
+            <Text style={[styles.bentoTag, { color: theme.textSecondary }]}>50/30/20</Text>
+            <MaterialCommunityIcons name="chart-donut" size={18} color={theme.income} />
+          </View>
+          <View style={styles.bentoBottom}>
+            <Text
+              style={[
+                styles.bentoTitle,
+                { color: salaryAnalysis.income > 0 ? theme.income : theme.textPrimary },
+              ]}
+            >
+              {coachStatusText}
+            </Text>
+            <Text numberOfLines={1} style={[styles.bentoSub, { color: theme.textSecondary }]}>
+              {salaryAnalysis.income > 0
+                ? `${formatCurrency(surplusValue, currency)} surplus`
+                : 'Log salary to analyze'}
+            </Text>
+          </View>
+        </Pressable>
 
-      {/* Guided Getting Started Flow (shown until salary & first expense are logged) */}
+        <Pressable
+          accessibilityLabel="Chat with XTrack AI Coach"
+          onPress={onOpenAi}
+          style={({ pressed }) => [
+            styles.bentoCard,
+            {
+              backgroundColor: theme.surfaceVariant,
+              borderColor: theme.border,
+              opacity: pressed ? 0.88 : 1,
+            },
+          ]}
+        >
+          <View style={styles.bentoTop}>
+            <Text
+              style={[
+                styles.bentoTag,
+                { color: theme.isDark ? theme.primaryBright : theme.primary },
+              ]}
+            >
+              AI Coach
+            </Text>
+            <MaterialCommunityIcons
+              name="creation"
+              size={18}
+              color={theme.isDark ? theme.primaryBright : theme.primary}
+            />
+          </View>
+          <View style={styles.bentoBottom}>
+            <Text style={[styles.bentoTitle, { color: theme.textPrimary }]}>
+              {smartEmiPlan.targetInterestSaved > 0 ? 'Smart EMI move' : 'Ask Gemini AI'}
+            </Text>
+            <Text numberOfLines={1} style={[styles.bentoSub, { color: theme.textSecondary }]}>
+              {smartEmiPlan.targetInterestSaved > 0
+                ? `Save ${formatCurrency(smartEmiPlan.targetInterestSaved, currency)} interest`
+                : 'Live spend & EMI coach'}
+            </Text>
+          </View>
+        </Pressable>
+      </View>
+
+      {/* Conditional Quick Setup Checklist (hidden once user logs salary + expense) */}
       {showQuickStart && (
         <View
           style={[
@@ -257,13 +306,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         >
           <View style={styles.flowHeader}>
             <View style={styles.flowTitleRow}>
-              <MaterialCommunityIcons name="compass-outline" size={17} color={theme.primaryBright} />
+              <MaterialCommunityIcons
+                name="compass-outline"
+                size={17}
+                color={theme.isDark ? theme.primaryBright : theme.primary}
+              />
               <Text style={[styles.flowTitle, { color: theme.textPrimary }]}>
-                Quick Setup
+                Quick setup
               </Text>
             </View>
             <Pressable onPress={onOpenGuide}>
-              <Text style={[styles.flowLink, { color: theme.primaryBright }]}>
+              <Text
+                style={[
+                  styles.flowLink,
+                  { color: theme.isDark ? theme.primaryBright : theme.primary },
+                ]}
+              >
                 App Flow
               </Text>
             </Pressable>
@@ -271,22 +329,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
           <Pressable
             onPress={onOpenAddSalary}
-            style={[
-              styles.flowStep,
-              { backgroundColor: theme.surfaceElevated },
-            ]}
+            style={[styles.flowStep, { backgroundColor: theme.surfaceLow }]}
           >
             <MaterialCommunityIcons
               name={hasIncome ? 'check-circle' : 'briefcase-outline'}
               size={19}
-              color={hasIncome ? theme.income : theme.primaryBright}
+              color={hasIncome ? theme.income : theme.primary}
             />
             <View style={{ flex: 1 }}>
               <Text style={[styles.flowStepTitle, { color: theme.textPrimary }]}>
                 1. Add Monthly Salary
               </Text>
-              <Text style={[styles.flowStepSub, { color: theme.textMuted }]}>
-                {hasIncome ? 'Salary logged — daily limit unlocked' : 'Sets your safe daily spend & 50/30/20 baseline'}
+              <Text style={[styles.flowStepSub, { color: theme.textSecondary }]}>
+                {hasIncome
+                  ? 'Salary logged — daily guardrail unlocked'
+                  : 'Sets your safe daily spend & 50/30/20 baseline'}
               </Text>
             </View>
             <MaterialCommunityIcons name="chevron-right" size={18} color={theme.textMuted} />
@@ -294,10 +351,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
           <Pressable
             onPress={onOpenAdd}
-            style={[
-              styles.flowStep,
-              { backgroundColor: theme.surfaceElevated },
-            ]}
+            style={[styles.flowStep, { backgroundColor: theme.surfaceLow }]}
           >
             <MaterialCommunityIcons
               name={hasExpense ? 'check-circle' : 'cash-multiple'}
@@ -308,7 +362,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <Text style={[styles.flowStepTitle, { color: theme.textPrimary }]}>
                 2. Log Daily Expenses
               </Text>
-              <Text style={[styles.flowStepSub, { color: theme.textMuted }]}>
+              <Text style={[styles.flowStepSub, { color: theme.textSecondary }]}>
                 {hasExpense ? 'Expense logged' : 'Track food, bills, shopping, or rent'}
               </Text>
             </View>
@@ -318,27 +372,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <View style={styles.flowSplitBtns}>
             <Pressable
               onPress={() => onNavigateTab('emis')}
-              style={[
-                styles.miniFlowBtn,
-                { backgroundColor: theme.surfaceElevated },
-              ]}
+              style={[styles.miniFlowBtn, { backgroundColor: theme.surfaceLow }]}
             >
-              <MaterialCommunityIcons name="calendar-clock" size={15} color={theme.primaryBright} />
+              <MaterialCommunityIcons
+                name="calendar-month"
+                size={15}
+                color={theme.isDark ? theme.primaryBright : theme.primary}
+              />
               <Text style={[styles.miniFlowText, { color: theme.textPrimary }]}>
                 Track EMIs
               </Text>
             </Pressable>
             <Pressable
               onPress={() => onNavigateTab('settings')}
-              style={[
-                styles.miniFlowBtn,
-                { backgroundColor: theme.surfaceElevated },
-              ]}
+              style={[styles.miniFlowBtn, { backgroundColor: theme.surfaceLow }]}
             >
               <MaterialCommunityIcons
                 name="shield-lock"
                 size={15}
-                color={hasEmiOrLock ? theme.income : theme.primaryBright}
+                color={hasEmiOrLock ? theme.income : theme.primary}
               />
               <Text style={[styles.miniFlowText, { color: theme.textPrimary }]}>
                 Lock Vault
@@ -349,32 +401,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       )}
 
       {/* Personalized Salary & Spend Advice */}
-      <View style={styles.section}>
-        <SalaryCoachCard analysis={salaryAnalysis} compact />
-        <Pressable
-          onPress={() => onNavigateTab('analytics')}
-          style={[
-            styles.moreInsightsBtn,
-            { backgroundColor: theme.surface, borderColor: theme.border },
-          ]}
-        >
-          <Text style={[styles.moreInsightsText, { color: theme.primaryBright }]}>
-            Full salary analysis & charts
-          </Text>
-          <MaterialCommunityIcons name="arrow-right" size={16} color={theme.primaryBright} />
-        </Pressable>
-      </View>
+      <SalaryCoachCard analysis={salaryAnalysis} compact />
 
-      {/* Recent Transactions */}
+      {/* Recent Activity */}
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>
-            Recent Activity
+            Recent activity
           </Text>
-          {recentTransactions.length > 0 && (
+          {monthTransactions.length > 0 && (
             <Pressable onPress={() => onNavigateTab('transactions')}>
-              <Text style={[styles.sectionAction, { color: theme.primaryBright }]}>
-                See All
+              <Text
+                style={[
+                  styles.sectionAction,
+                  { color: theme.isDark ? theme.primaryBright : theme.primary },
+                ]}
+              >
+                View all {monthTransactions.length}
               </Text>
             </Pressable>
           )}
@@ -389,7 +432,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             ]}
           >
             <View style={[styles.emptyIconCircle, { backgroundColor: theme.primarySoft }]}>
-              <MaterialCommunityIcons name="plus" size={24} color={theme.primaryBright} />
+              <MaterialCommunityIcons
+                name="plus"
+                size={22}
+                color={theme.isDark ? theme.primaryBright : theme.primary}
+              />
             </View>
             <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>
               No entries for this month yet
@@ -429,24 +476,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             { backgroundColor: theme.surface, borderColor: theme.border },
           ]}
         >
-          <View style={[styles.apkIcon, { backgroundColor: theme.primarySoft }]}>
-            <MaterialCommunityIcons name="cellphone" size={22} color={theme.primaryBright} />
+          <View style={[styles.apkIcon, { backgroundColor: theme.surfaceVariant }]}>
+            <MaterialCommunityIcons
+              name="cellphone"
+              size={20}
+              color={theme.isDark ? theme.primaryBright : theme.primary}
+            />
           </View>
           <View style={styles.apkBody}>
             <Text style={[styles.apkTitle, { color: theme.textPrimary }]}>
-              Get Xtrack Android App ({ANDROID_APK_VERSION})
+              Get XTrack Android App ({ANDROID_APK_VERSION})
             </Text>
             <Text style={[styles.apkSub, { color: theme.textSecondary }]}>
-              Offline APK with Fingerprint Lock · {ANDROID_APK_SIZE}
+              Offline APK with Biometric Lock · {ANDROID_APK_SIZE}
             </Text>
           </View>
           <View style={[styles.apkBtn, { backgroundColor: theme.primary }]}>
-            <MaterialCommunityIcons
-              name="download-outline"
-              size={16}
-              color={theme.primaryTextOnGold}
-            />
-            <Text style={[styles.apkBtnText, { color: theme.primaryTextOnGold }]}>APK</Text>
+            <MaterialCommunityIcons name="download-outline" size={15} color="#FFFFFF" />
+            <Text style={styles.apkBtnText}>APK</Text>
           </View>
         </Pressable>
       )}
@@ -460,145 +507,147 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 16,
-    paddingBottom: 116,
-    gap: 16,
+    paddingBottom: 112,
+    gap: 18,
   },
   heroCard: {
     padding: 20,
-    gap: 16,
+    gap: 14,
   },
   heroTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 8,
   },
   heroLabel: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 1.4,
+    letterSpacing: 1.1,
+  },
+  safePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  safePillText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  balanceGroup: {
+    gap: 10,
   },
   heroBalance: {
-    fontSize: 34,
-    fontWeight: '800',
-    letterSpacing: -0.9,
-    marginTop: 4,
-    fontVariant: ['tabular-nums'],
-  },
-  savingsPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 20,
-  },
-  savingsText: {
-    fontSize: 12,
+    fontSize: 32,
     fontWeight: '700',
+    letterSpacing: -0.6,
     fontVariant: ['tabular-nums'],
   },
-  cashflowRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.035)',
-    padding: 13,
+  heroTrack: {
+    width: '100%',
+    height: 6,
+    borderRadius: 999,
+    overflow: 'hidden',
   },
-  cashflowBox: {
+  heroTrackFill: {
+    height: '100%',
+    borderRadius: 999,
+  },
+  cashflowGrid: {
+    flexDirection: 'row',
+    borderRadius: 8,
+    padding: 12,
+    gap: 12,
+  },
+  cashflowCol: {
     flex: 1,
-    gap: 6,
-  },
-  cashflowHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  arrowDot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
+    gap: 2,
   },
   cashflowCaption: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   cashflowAmount: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
-    letterSpacing: -0.3,
     fontVariant: ['tabular-nums'],
   },
-  dividerV: {
-    width: StyleSheet.hairlineWidth,
-    height: 34,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    marginHorizontal: 12,
+  budgetRow: {
+    marginTop: -4,
+  },
+  budgetSubText: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    fontVariant: ['tabular-nums'],
   },
   quickStrip: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
   },
   quickBtn: {
     flex: 1,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
-    paddingVertical: 11,
+    gap: 6,
+    paddingVertical: 13,
     paddingHorizontal: 8,
-    borderRadius: 18,
+    borderRadius: 12,
     borderCurve: 'continuous',
     borderWidth: 1,
-  },
-  quickIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   quickLabel: {
     fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: -0.1,
-  },
-  budgetBox: {
-    gap: 6,
-  },
-  budgetHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  budgetLabel: {
-    fontSize: 11.5,
     fontWeight: '600',
-    fontVariant: ['tabular-nums'],
   },
-  budgetTrack: {
-    height: 5,
-    borderRadius: 3,
-    overflow: 'hidden',
+  bentoRow: {
+    flexDirection: 'row',
+    gap: 12,
   },
-  budgetFill: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  flowCard: {
-    borderRadius: 22,
+  bentoCard: {
+    flex: 1,
+    minHeight: 108,
+    borderRadius: 12,
     borderCurve: 'continuous',
     borderWidth: 1,
-    padding: 16,
-    gap: 9,
+    padding: 14,
+    justifyContent: 'space-between',
+    gap: 10,
   },
-  flowHeader: {
+  bentoTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 2,
+  },
+  bentoTag: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  bentoBottom: {
+    gap: 2,
+  },
+  bentoTitle: {
+    fontSize: 15.5,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+    fontVariant: ['tabular-nums'],
+  },
+  bentoSub: {
+    fontSize: 12,
+    fontWeight: '500',
+    fontVariant: ['tabular-nums'],
+  },
+  flowCard: {
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    padding: 14,
+    gap: 10,
+  },
+  flowHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   flowTitleRow: {
     flexDirection: 'row',
@@ -608,32 +657,29 @@ const styles = StyleSheet.create({
   flowTitle: {
     fontSize: 15,
     fontWeight: '700',
-    letterSpacing: -0.2,
   },
   flowLink: {
     fontSize: 12.5,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   flowStep: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    borderRadius: 15,
-    borderCurve: 'continuous',
+    gap: 10,
+    padding: 11,
+    borderRadius: 8,
   },
   flowStepTitle: {
     fontSize: 13.5,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   flowStepSub: {
     fontSize: 12,
-    marginTop: 2,
+    marginTop: 1,
   },
   flowSplitBtns: {
     flexDirection: 'row',
-    gap: 9,
-    marginTop: 2,
+    gap: 8,
   },
   miniFlowBtn: {
     flex: 1,
@@ -642,93 +688,42 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     paddingVertical: 10,
-    borderRadius: 14,
-    borderCurve: 'continuous',
+    borderRadius: 8,
   },
   miniFlowText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  aiBannerCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 20,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-  },
-  aiBannerIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  aiBannerBody: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  aiBannerTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    letterSpacing: -0.2,
-  },
-  aiBannerSub: {
-    fontSize: 11.5,
-  },
-  aiBannerPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 14,
-  },
-  aiBannerPillText: {
-    fontSize: 12,
-    fontWeight: '800',
+    fontSize: 12.5,
+    fontWeight: '600',
   },
   section: {
-    gap: 10,
-  },
-  moreInsightsBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-  },
-  moreInsightsText: {
-    fontSize: 13,
-    fontWeight: '700',
+    gap: 8,
   },
   sectionHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
   },
   sectionTitle: {
     fontSize: 17,
     fontWeight: '700',
+    letterSpacing: -0.2,
   },
   sectionAction: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  groupedList: {
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    overflow: 'hidden',
   },
   emptyCard: {
-    borderRadius: 18,
+    borderRadius: 12,
+    borderCurve: 'continuous',
     borderWidth: 1,
-    padding: 22,
+    padding: 24,
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
+    gap: 8,
   },
   emptyIconCircle: {
     width: 44,
@@ -736,7 +731,6 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 2,
   },
   emptyTitle: {
     fontSize: 15,
@@ -745,25 +739,21 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 13,
     textAlign: 'center',
-  },
-  groupedList: {
-    borderRadius: 22,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    overflow: 'hidden',
+    lineHeight: 18,
   },
   apkCard: {
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    padding: 13,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 14,
-    borderRadius: 18,
-    borderWidth: 1,
+    gap: 11,
   },
   apkIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+    width: 38,
+    height: 38,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -772,22 +762,23 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   apkTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 13.5,
+    fontWeight: '600',
   },
   apkSub: {
-    fontSize: 12,
+    fontSize: 11.5,
   },
   apkBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 11,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingVertical: 7,
+    borderRadius: 999,
   },
   apkBtnText: {
+    color: '#FFFFFF',
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
   },
 });

@@ -1,7 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -27,6 +26,7 @@ export const VaultLockScreen: React.FC = () => {
     unlockWithBiometrics,
   } = useExpenses();
   const insets = useSafeAreaInsets();
+  const primaryTone = theme.isDark ? theme.primaryBright : theme.primary;
 
   const [entry, setEntry] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -110,18 +110,19 @@ export const VaultLockScreen: React.FC = () => {
   const handleDigitPress = (digit: string) => {
     if (Date.now() < cooldownUntil) return;
     if (error) setError(null);
-    const next = `${entry}${digit}`;
-    setEntry(next);
-    if (next.length >= 6) {
-      // Allow immediate 4-digit or 6-digit PINs via Unlock or auto-check if >=4;
-      // keep explicit Unlock button when length >= 4 for variable PIN lengths (4-6 digits)
-    }
+    setEntry((prev) => `${prev}${digit}`);
   };
 
   const handleBiometricPress = async () => {
     setError(null);
     const res = await unlockWithBiometrics();
-    if (!res.success && res.error && res.error !== 'user_cancel' && res.error !== 'system_cancel' && res.error !== 'app_cancel') {
+    if (
+      !res.success &&
+      res.error &&
+      res.error !== 'user_cancel' &&
+      res.error !== 'system_cancel' &&
+      res.error !== 'app_cancel'
+    ) {
       if (res.error === 'not_enrolled') {
         setError('No fingerprint enrolled in device settings. Use your passcode.');
       } else if (res.error === 'lockout') {
@@ -140,277 +141,284 @@ export const VaultLockScreen: React.FC = () => {
         styles.container,
         {
           backgroundColor: theme.background,
-          paddingTop: Math.max(insets.top, 24),
-          paddingBottom: Math.max(insets.bottom, 24),
+          paddingTop: Math.max(insets.top, 20),
+          paddingBottom: Math.max(insets.bottom, 20),
         },
       ]}
     >
-      <View style={styles.topSection}>
+      {/* Top Privacy Status Header */}
+      <View style={styles.topHeader}>
+        <View style={styles.brandRow}>
+          <View style={[styles.logoBox, { backgroundColor: theme.primary }]}>
+            <Text style={styles.logoLetter}>X</Text>
+          </View>
+          <Text style={[styles.brandName, { color: theme.textPrimary }]}>
+            XTrack Vault
+          </Text>
+        </View>
+        <View style={[styles.privacyChip, { backgroundColor: theme.incomeSoft }]}>
+          <MaterialCommunityIcons name="shield-lock" size={13} color={theme.incomeBadgeText} />
+          <Text style={[styles.privacyChipText, { color: theme.incomeBadgeText }]}>
+            Offline encrypted
+          </Text>
+        </View>
+      </View>
+
+      {/* Center Lock Entry */}
+      <View style={styles.centerBlock}>
         <View
           style={[
             styles.shieldOuter,
-            { backgroundColor: theme.heroBg, borderColor: theme.borderGold },
+            { backgroundColor: theme.surfaceVariant, borderColor: theme.border },
           ]}
         >
-          <Image
-            source={require('../../assets/logo-mark.png')}
-            style={styles.vaultLogo}
-            resizeMode="contain"
-          />
+          <MaterialCommunityIcons name="lock-outline" size={26} color={primaryTone} />
         </View>
 
-        <Text style={[styles.brand, { color: theme.primaryBright }]}>XTRACK VAULT</Text>
-        <Text style={[styles.heading, { color: theme.textPrimary }]}>
-          Vault Locked
-        </Text>
-        <Text style={[styles.subheading, { color: theme.textSecondary }]}>
-          {isPinMode
-            ? 'Enter your PIN to access your ledger'
-            : 'Enter your password to unlock Xtrack'}
-        </Text>
-      </View>
-
-      {error && (
-        <View style={[styles.errorPill, { backgroundColor: theme.expenseSoft }]}>
-          <MaterialCommunityIcons name="alert-circle-outline" size={16} color={theme.expense} />
-          <Text style={[styles.errorText, { color: theme.expense }]}>
-            {inCooldown ? `Locked for ${secondsLeft}s` : error}
+        <View style={styles.titleStack}>
+          <Text style={[styles.heading, { color: theme.textPrimary }]}>
+            Unlock your ledger
+          </Text>
+          <Text style={[styles.subheading, { color: theme.textSecondary }]}>
+            {isPinMode
+              ? 'Enter your vault PIN or use biometrics'
+              : 'Enter your vault password to continue'}
           </Text>
         </View>
-      )}
 
-      {isPinMode ? (
-        <View style={styles.pinWrap}>
-          {/* PIN dots */}
-          <View style={styles.dotsRow}>
-            {Array.from({ length: Math.max(4, entry.length) }).map((_, i) => {
-              const filled = i < entry.length;
-              return (
-                <View
-                  key={i}
-                  style={[
-                    styles.pinDot,
-                    {
-                      backgroundColor: filled ? theme.primaryBright : 'transparent',
-                      borderColor: filled ? theme.primaryBright : theme.borderGold,
-                    },
-                  ]}
-                />
-              );
-            })}
+        {error && (
+          <View style={[styles.errorPill, { backgroundColor: theme.expenseSoft }]}>
+            <MaterialCommunityIcons name="alert-circle-outline" size={15} color={theme.expense} />
+            <Text style={[styles.errorText, { color: theme.expense }]}>
+              {inCooldown ? `Locked for ${secondsLeft}s` : error}
+            </Text>
           </View>
+        )}
 
-          {/* Luxury Numeric Keypad */}
-          <View style={styles.keypad}>
-            {KEYPAD_ROWS.map((row, idx) => (
-              <View key={idx} style={styles.keyRow}>
-                {row.map((digit) => (
-                  <Pressable
-                    key={digit}
-                    disabled={inCooldown}
-                    onPress={() => handleDigitPress(digit)}
-                    style={({ pressed }) => [
-                      styles.keyBtn,
+        {isPinMode ? (
+          <View style={styles.pinWrap}>
+            {/* PIN Dots */}
+            <View style={styles.dotsRow}>
+              {Array.from({ length: Math.max(4, entry.length) }).map((_, i) => {
+                const filled = i < entry.length;
+                return (
+                  <View
+                    key={i}
+                    style={[
+                      styles.pinDot,
                       {
-                        backgroundColor: pressed ? theme.primarySoft : theme.surface,
-                        borderColor: pressed ? theme.borderGold : theme.border,
-                        opacity: inCooldown ? 0.45 : 1,
+                        backgroundColor: filled ? theme.primary : theme.surface,
+                        borderColor: filled ? theme.primary : theme.border,
                       },
                     ]}
-                  >
-                    <Text style={[styles.keyText, { color: theme.textPrimary }]}>
-                      {digit}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            ))}
-
-            <View style={styles.keyRow}>
-              <Pressable
-                disabled={!canUseBiometrics}
-                onPress={handleBiometricPress}
-                style={({ pressed }) => [
-                  styles.keyBtn,
-                  {
-                    backgroundColor: canUseBiometrics ? theme.primarySoft : 'transparent',
-                    borderColor: canUseBiometrics ? theme.borderGold : 'transparent',
-                    opacity: pressed ? 0.7 : 1,
-                  },
-                ]}
-              >
-                {canUseBiometrics && (
-                  <MaterialCommunityIcons
-                    name="fingerprint"
-                    size={26}
-                    color={theme.primaryBright}
                   />
-                )}
-              </Pressable>
+                );
+              })}
+            </View>
 
-              <Pressable
-                disabled={inCooldown}
-                onPress={() => handleDigitPress('0')}
-                style={({ pressed }) => [
-                  styles.keyBtn,
-                  {
-                    backgroundColor: pressed ? theme.primarySoft : theme.surface,
-                    borderColor: pressed ? theme.borderGold : theme.border,
-                    opacity: inCooldown ? 0.45 : 1,
-                  },
+            {/* 3x4 Numeric Keypad */}
+            <View style={styles.keypad}>
+              {KEYPAD_ROWS.map((row, idx) => (
+                <View key={idx} style={styles.keyRow}>
+                  {row.map((digit) => (
+                    <Pressable
+                      key={digit}
+                      disabled={inCooldown}
+                      onPress={() => handleDigitPress(digit)}
+                      style={({ pressed }) => [
+                        styles.keyBtn,
+                        {
+                          backgroundColor: pressed ? theme.surfaceLow : theme.surface,
+                          borderColor: theme.border,
+                          opacity: inCooldown ? 0.45 : 1,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.keyText, { color: theme.textPrimary }]}>
+                        {digit}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ))}
+
+              <View style={styles.keyRow}>
+                <Pressable
+                  disabled={!canUseBiometrics}
+                  onPress={handleBiometricPress}
+                  accessibilityLabel={`Unlock with ${biometricLabel}`}
+                  style={({ pressed }) => [
+                    styles.keyBtn,
+                    {
+                      backgroundColor: canUseBiometrics ? theme.surfaceVariant : 'transparent',
+                      borderColor: canUseBiometrics ? theme.border : 'transparent',
+                      opacity: pressed ? 0.75 : 1,
+                    },
+                  ]}
+                >
+                  {canUseBiometrics && (
+                    <MaterialCommunityIcons
+                      name="fingerprint"
+                      size={25}
+                      color={primaryTone}
+                    />
+                  )}
+                </Pressable>
+
+                <Pressable
+                  disabled={inCooldown}
+                  onPress={() => handleDigitPress('0')}
+                  style={({ pressed }) => [
+                    styles.keyBtn,
+                    {
+                      backgroundColor: pressed ? theme.surfaceLow : theme.surface,
+                      borderColor: theme.border,
+                      opacity: inCooldown ? 0.45 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.keyText, { color: theme.textPrimary }]}>0</Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityLabel="Delete digit"
+                  onPress={() => setEntry((prev) => prev.slice(0, -1))}
+                  style={({ pressed }) => [
+                    styles.keyBtn,
+                    {
+                      backgroundColor: pressed ? theme.surfaceElevated : theme.surfaceLow,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                >
+                  <MaterialCommunityIcons
+                    name="backspace-outline"
+                    size={22}
+                    color={theme.textSecondary}
+                  />
+                </Pressable>
+              </View>
+            </View>
+
+            <Pressable
+              disabled={inCooldown || entry.length < 4}
+              onPress={() => void handleSubmit(entry)}
+              style={[
+                styles.unlockBtn,
+                {
+                  backgroundColor:
+                    entry.length >= 4 && !inCooldown ? theme.primary : theme.surfaceElevated,
+                  borderColor:
+                    entry.length >= 4 && !inCooldown ? theme.primary : theme.border,
+                },
+              ]}
+            >
+              <MaterialCommunityIcons
+                name="lock-open-outline"
+                size={18}
+                color={entry.length >= 4 && !inCooldown ? '#FFFFFF' : theme.textMuted}
+              />
+              <Text
+                style={[
+                  styles.unlockText,
+                  { color: entry.length >= 4 && !inCooldown ? '#FFFFFF' : theme.textMuted },
                 ]}
               >
-                <Text style={[styles.keyText, { color: theme.textPrimary }]}>0</Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => setEntry((prev) => prev.slice(0, -1))}
-                style={({ pressed }) => [
-                  styles.keyBtn,
-                  {
-                    backgroundColor: pressed ? theme.surfaceElevated : 'transparent',
-                    borderColor: 'transparent',
-                  },
-                ]}
-              >
+                Unlock Vault
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.passwordWrap}>
+            <View
+              style={[
+                styles.pwInputBox,
+                { backgroundColor: theme.surface, borderColor: theme.border },
+              ]}
+            >
+              <MaterialCommunityIcons name="key-variant" size={19} color={primaryTone} />
+              <TextInput
+                value={entry}
+                onChangeText={(txt) => {
+                  setEntry(txt);
+                  if (error) setError(null);
+                }}
+                secureTextEntry={!showPassword}
+                placeholder="Enter vault password"
+                placeholderTextColor={theme.textMuted}
+                autoCapitalize="none"
+                editable={!inCooldown}
+                onSubmitEditing={() => void handleSubmit(entry)}
+                style={[styles.pwInput, { color: theme.textPrimary }]}
+              />
+              <Pressable onPress={() => setShowPassword((prev) => !prev)} hitSlop={8}>
                 <MaterialCommunityIcons
-                  name="backspace-outline"
-                  size={24}
-                  color={theme.textSecondary}
+                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={20}
+                  color={theme.textMuted}
                 />
               </Pressable>
             </View>
-          </View>
 
-          <Pressable
-            disabled={inCooldown || entry.length < 4}
-            onPress={() => void handleSubmit(entry)}
-            style={[
-              styles.unlockBtn,
-              {
-                backgroundColor:
-                  entry.length >= 4 && !inCooldown ? theme.primary : theme.surfaceElevated,
-                borderColor: theme.borderGold,
-              },
-            ]}
-          >
-            <MaterialCommunityIcons
-              name="lock-open-outline"
-              size={18}
-              color={
-                entry.length >= 4 && !inCooldown
-                  ? theme.primaryTextOnGold
-                  : theme.textMuted
-              }
-            />
-            <Text
-              style={[
-                styles.unlockText,
-                {
-                  color:
-                    entry.length >= 4 && !inCooldown
-                      ? theme.primaryTextOnGold
-                      : theme.textMuted,
-                },
-              ]}
-            >
-              Unlock Vault
-            </Text>
-          </Pressable>
-        </View>
-      ) : (
-        <View style={styles.passwordWrap}>
-          <View
-            style={[
-              styles.pwInputBox,
-              { backgroundColor: theme.surface, borderColor: theme.borderGold },
-            ]}
-          >
-            <MaterialCommunityIcons name="key-variant" size={20} color={theme.primary} />
-            <TextInput
-              value={entry}
-              onChangeText={(txt) => {
-                setEntry(txt);
-                if (error) setError(null);
-              }}
-              secureTextEntry={!showPassword}
-              placeholder="Enter vault password"
-              placeholderTextColor={theme.textMuted}
-              autoCapitalize="none"
-              editable={!inCooldown}
-              onSubmitEditing={() => void handleSubmit(entry)}
-              style={[styles.pwInput, { color: theme.textPrimary }]}
-            />
-            <Pressable onPress={() => setShowPassword((prev) => !prev)} hitSlop={8}>
-              <MaterialCommunityIcons
-                name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                size={20}
-                color={theme.textMuted}
-              />
-            </Pressable>
-          </View>
-
-          <Pressable
-            disabled={inCooldown || entry.length < 4}
-            onPress={() => void handleSubmit(entry)}
-            style={[
-              styles.unlockBtn,
-              {
-                backgroundColor:
-                  entry.length >= 4 && !inCooldown ? theme.primary : theme.surfaceElevated,
-              },
-            ]}
-          >
-            <MaterialCommunityIcons
-              name="lock-open-outline"
-              size={18}
-              color={
-                entry.length >= 4 && !inCooldown
-                  ? theme.primaryTextOnGold
-                  : theme.textMuted
-              }
-            />
-            <Text
-              style={[
-                styles.unlockText,
-                {
-                  color:
-                    entry.length >= 4 && !inCooldown
-                      ? theme.primaryTextOnGold
-                      : theme.textMuted,
-                },
-              ]}
-            >
-              Unlock Vault
-            </Text>
-          </Pressable>
-
-          {canUseBiometrics && (
             <Pressable
-              onPress={handleBiometricPress}
+              disabled={inCooldown || entry.length < 4}
+              onPress={() => void handleSubmit(entry)}
               style={[
-                styles.bioBtn,
-                { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
+                styles.unlockBtn,
+                {
+                  backgroundColor:
+                    entry.length >= 4 && !inCooldown ? theme.primary : theme.surfaceElevated,
+                  borderColor:
+                    entry.length >= 4 && !inCooldown ? theme.primary : theme.border,
+                },
               ]}
             >
               <MaterialCommunityIcons
-                name="fingerprint"
-                size={22}
-                color={theme.primaryBright}
+                name="lock-open-outline"
+                size={18}
+                color={entry.length >= 4 && !inCooldown ? '#FFFFFF' : theme.textMuted}
               />
-              <Text style={[styles.bioText, { color: theme.primaryBright }]}>
-                Unlock with {biometricLabel}
+              <Text
+                style={[
+                  styles.unlockText,
+                  { color: entry.length >= 4 && !inCooldown ? '#FFFFFF' : theme.textMuted },
+                ]}
+              >
+                Unlock Vault
               </Text>
             </Pressable>
-          )}
-        </View>
-      )}
 
-      {Platform.OS === 'web' && data.settings.biometricsEnabled && (
-        <Text style={[styles.webNote, { color: theme.textMuted }]}>
-          Fingerprint unlock is available on native mobile devices.
+            {canUseBiometrics && (
+              <Pressable
+                onPress={handleBiometricPress}
+                style={[
+                  styles.bioBtn,
+                  { backgroundColor: theme.surfaceVariant, borderColor: theme.border },
+                ]}
+              >
+                <MaterialCommunityIcons name="fingerprint" size={20} color={primaryTone} />
+                <Text style={[styles.bioText, { color: primaryTone }]}>
+                  Unlock with {biometricLabel}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+      </View>
+
+      {/* Footer Note */}
+      <View style={styles.footer}>
+        <Text style={[styles.footerNote, { color: theme.textSecondary }]}>
+          {data.settings.lockOnBackground
+            ? 'Auto-locks when app moves to background'
+            : 'Vault stays unlocked until closed'}
         </Text>
-      )}
+        {Platform.OS === 'web' && data.settings.biometricsEnabled && (
+          <Text style={[styles.webNote, { color: theme.textMuted }]}>
+            Fingerprint unlock is available on native mobile devices.
+          </Text>
+        )}
+      </View>
     </View>
   );
 };
@@ -418,41 +426,72 @@ export const VaultLockScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    gap: 20,
+    paddingHorizontal: 18,
+    justifyContent: 'space-between',
   },
-  topSection: {
+  topHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  brandRow: {
+    flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  shieldOuter: {
-    width: 84,
-    height: 84,
-    borderRadius: 26,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    padding: 14,
+  logoBox: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
   },
-  vaultLogo: {
-    width: '100%',
-    height: '100%',
-  },
-  brand: {
-    fontSize: 12,
+  logoLetter: {
+    color: '#FFFFFF',
+    fontSize: 15,
     fontWeight: '800',
-    letterSpacing: 2,
+  },
+  brandName: {
+    fontSize: 15.5,
+    fontWeight: '700',
+  },
+  privacyChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  privacyChipText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  centerBlock: {
+    alignItems: 'center',
+    gap: 18,
+    width: '100%',
+  },
+  shieldOuter: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleStack: {
+    alignItems: 'center',
+    gap: 4,
   },
   heading: {
-    fontSize: 24,
-    fontWeight: '800',
+    fontSize: 22,
+    fontWeight: '700',
+    letterSpacing: -0.3,
   },
   subheading: {
-    fontSize: 13,
+    fontSize: 13.5,
     textAlign: 'center',
   },
   errorPill: {
@@ -461,99 +500,106 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: 999,
   },
   errorText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
   },
   pinWrap: {
     width: '100%',
-    maxWidth: 320,
+    maxWidth: 286,
     alignItems: 'center',
-    gap: 18,
+    gap: 16,
   },
   dotsRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 14,
-    paddingVertical: 8,
+    paddingVertical: 4,
   },
   pinDot: {
-    width: 15,
-    height: 15,
-    borderRadius: 8,
-    borderWidth: 1.5,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 2,
   },
   keypad: {
     width: '100%',
-    gap: 12,
+    gap: 10,
   },
   keyRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 14,
+    gap: 10,
   },
   keyBtn: {
     flex: 1,
-    height: 64,
-    borderRadius: 32,
-    borderCurve: 'continuous',
+    height: 58,
+    borderRadius: 12,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   keyText: {
-    fontSize: 24,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
+    fontSize: 22,
+    fontWeight: '600',
   },
   unlockBtn: {
     width: '100%',
+    height: 46,
+    borderRadius: 999,
+    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingVertical: 14,
-    borderRadius: 14,
-    borderWidth: 1,
   },
   unlockText: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontSize: 14,
+    fontWeight: '700',
   },
   passwordWrap: {
     width: '100%',
-    maxWidth: 360,
-    gap: 14,
+    maxWidth: 320,
+    gap: 12,
   },
   pwInputBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    height: 48,
+    borderRadius: 12,
     borderWidth: 1,
-    borderRadius: 14,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    gap: 10,
   },
   pwInput: {
     flex: 1,
     fontSize: 15,
   },
   bioBtn: {
+    height: 44,
+    borderRadius: 999,
+    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingVertical: 13,
-    borderRadius: 14,
-    borderWidth: 1,
   },
   bioText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  footer: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  footerNote: {
+    fontSize: 12,
+    fontWeight: '500',
+    textAlign: 'center',
   },
   webNote: {
-    fontSize: 12,
+    fontSize: 11.5,
     textAlign: 'center',
   },
 });

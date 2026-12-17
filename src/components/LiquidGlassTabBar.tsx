@@ -34,8 +34,8 @@ export function LiquidGlassTabBar<K extends string>({
   const webGlassStyle =
     Platform.OS === 'web'
       ? ({
-          backdropFilter: 'blur(28px) saturate(190%)',
-          WebkitBackdropFilter: 'blur(28px) saturate(190%)',
+          backdropFilter: 'blur(22px) saturate(170%)',
+          WebkitBackdropFilter: 'blur(22px) saturate(170%)',
         } as Record<string, string>)
       : undefined;
 
@@ -47,7 +47,7 @@ export function LiquidGlassTabBar<K extends string>({
         { bottom: Math.max(bottomInset, 12) },
       ]}
     >
-      {/* Floating Liquid Glass Capsule */}
+      {/* Stitch Floating Pill Navigation Dock */}
       <View
         style={[
           styles.pillShell,
@@ -60,19 +60,13 @@ export function LiquidGlassTabBar<K extends string>({
       >
         {Platform.OS !== 'web' && (
           <BlurView
-            intensity={65}
+            intensity={55}
             tint={theme.isDark ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'}
             blurMethod="dimezisBlurViewSdk31Plus"
             blurTarget={blurTargetRef}
             style={StyleSheet.absoluteFill}
           />
         )}
-
-        {/* Specular Top Rim Highlight */}
-        <View
-          pointerEvents="none"
-          style={[styles.topRim, { backgroundColor: theme.glassTopHighlight }]}
-        />
 
         <View style={styles.tabsRow}>
           {items.map((item) => {
@@ -83,27 +77,24 @@ export function LiquidGlassTabBar<K extends string>({
                 onPress={() => onSelect(item.key)}
                 style={({ pressed }) => [
                   styles.tabBtn,
-                  active && [
-                    styles.tabBtnActive,
-                    {
-                      backgroundColor: theme.glassActivePill,
-                      borderColor: theme.glassActiveBorder,
-                    },
-                  ],
-                  pressed && { transform: [{ scale: 0.94 }] },
+                  active && {
+                    backgroundColor: theme.glassActivePill,
+                    borderColor: theme.glassActiveBorder,
+                  },
+                  pressed && { transform: [{ scale: 0.95 }] },
                 ]}
               >
                 <MaterialCommunityIcons
                   name={active ? item.activeIcon : item.icon}
-                  size={20}
-                  color={active ? theme.primaryBright : theme.textMuted}
+                  size={19}
+                  color={active ? '#FFFFFF' : theme.textSecondary}
                 />
                 <Text
                   numberOfLines={1}
                   style={[
                     styles.tabLabel,
                     {
-                      color: active ? theme.primaryBright : theme.textMuted,
+                      color: active ? '#FFFFFF' : theme.textSecondary,
                       fontWeight: active ? '700' : '600',
                     },
                   ]}
@@ -116,14 +107,14 @@ export function LiquidGlassTabBar<K extends string>({
         </View>
       </View>
 
-      {/* Detached iOS Liquid Glass Brushed-Gold Quick-Add Orb */}
+      {/* Detached Quick-Add Cobalt Orb */}
       <Pressable
         accessibilityLabel="Add transaction"
         onPress={onPressAdd}
         style={({ pressed }) => [
           styles.orbWrap,
           {
-            borderColor: theme.primaryBright,
+            borderColor: theme.heroBorder,
             backgroundColor: theme.primary,
             transform: [{ scale: pressed ? 0.92 : 1 }],
           },
@@ -132,23 +123,18 @@ export function LiquidGlassTabBar<K extends string>({
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
             <Defs>
-              <LinearGradient id="orb-gold-grad" x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0" stopColor="#FCE9A6" stopOpacity="1" />
-                <Stop offset="0.52" stopColor="#DFB94C" stopOpacity="1" />
-                <Stop offset="1" stopColor="#B4881F" stopOpacity="1" />
+              <LinearGradient id="orb-cobalt-grad" x1="0" y1="0" x2="1" y2="1">
+                <Stop offset="0" stopColor="#2563EB" stopOpacity="1" />
+                <Stop offset="1" stopColor="#0037B0" stopOpacity="1" />
               </LinearGradient>
             </Defs>
-            <Rect x="0" y="0" width="100" height="100" fill="url(#orb-gold-grad)" />
+            <Rect x="0" y="0" width="100" height="100" fill="url(#orb-cobalt-grad)" />
           </Svg>
         </View>
-        <View
-          pointerEvents="none"
-          style={[styles.orbHighlight, { backgroundColor: 'rgba(255,255,255,0.42)' }]}
-        />
         <MaterialCommunityIcons
           name="plus"
-          size={26}
-          color={theme.primaryTextOnGold}
+          size={24}
+          color="#FFFFFF"
         />
       </Pressable>
     </View>
@@ -162,41 +148,33 @@ const styles = StyleSheet.create({
     right: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     zIndex: 30,
   },
   pillShell: {
     flex: 1,
-    height: 60,
-    borderRadius: 30,
+    height: 58,
+    borderRadius: 999,
     borderCurve: 'continuous',
     borderWidth: 1,
     overflow: 'hidden',
     justifyContent: 'center',
-    shadowColor: '#000000',
-    shadowOpacity: 0.45,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 12,
-  },
-  topRim: {
-    position: 'absolute',
-    top: 0,
-    left: 20,
-    right: 20,
-    height: 1,
-    opacity: 0.7,
+    shadowColor: '#0B162C',
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 10,
   },
   tabsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 5,
-    gap: 2,
+    paddingHorizontal: 4,
+    gap: 3,
   },
   tabBtn: {
     flex: 1,
     height: 48,
-    borderRadius: 24,
+    borderRadius: 999,
     borderCurve: 'continuous',
     borderWidth: 1,
     borderColor: 'transparent',
@@ -205,37 +183,22 @@ const styles = StyleSheet.create({
     gap: 2,
     paddingHorizontal: 2,
   },
-  tabBtnActive: {
-    shadowColor: '#DFB94C',
-    shadowOpacity: 0.22,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-  },
   tabLabel: {
-    fontSize: 10,
+    fontSize: 10.5,
     letterSpacing: 0.1,
   },
   orbWrap: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    shadowColor: '#DFB94C',
-    shadowOpacity: 0.42,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 12,
-  },
-  orbHighlight: {
-    position: 'absolute',
-    top: 2,
-    left: 12,
-    right: 12,
-    height: 12,
-    borderRadius: 10,
-    opacity: 0.55,
+    shadowColor: '#0037B0',
+    shadowOpacity: 0.30,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 10,
   },
 });

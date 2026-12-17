@@ -14,13 +14,20 @@ import { TransactionRow } from '../components/TransactionRow';
 import { useExpenses } from '../context/ExpenseContext';
 import { Transaction, TransactionType } from '../types/expense';
 import { confirmAction } from '../utils/dialogs';
-import { filterTransactions, groupTransactionsByDate } from '../utils/finance';
-import { formatCurrency, formatDateHeading } from '../utils/format';
+import { exportTransactionsCsvFile } from '../utils/exportCsv';
+import {
+  calculateMonthlySummary,
+  filterTransactions,
+  groupTransactionsByDate,
+} from '../utils/finance';
+import { formatCurrency, formatDateHeading, formatMonthLabel } from '../utils/format';
 
 interface TransactionsScreenProps {
   onOpenAdd: () => void;
   onEditTransaction: (tx: Transaction) => void;
 }
+
+type FilterMode = 'all' | 'expense' | 'income' | 'emi';
 
 export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
   onOpenAdd,
@@ -28,19 +35,53 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
 }) => {
   const { data, selectedMonth, theme, deleteTransaction } = useExpenses();
   const [search, setSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState<TransactionType | 'all'>('all');
+  const [filterMode, setFilterMode] = useState<FilterMode>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [showCategories, setShowCategories] = useState(false);
+
+  const currency = data.settings.currency;
 
   const categoryMap = useMemo(
     () => new Map(data.categories.map((c) => [c.id, c])),
     [data.categories]
   );
 
+  const monthAll = useMemo(
+    () =>
+      filterTransactions(
+        data.transactions,
+        { monthKey: selectedMonth },
+        data.categories
+      ),
+    [data.transactions, selectedMonth, data.categories]
+  );
+
+  const monthSummary = useMemo(
+    () => calculateMonthlySummary(data.transactions, selectedMonth),
+    [data.transactions, selectedMonth]
+  );
+
+  const counts = useMemo(() => {
+    let expense = 0;
+    let income = 0;
+    let emi = 0;
+    for (const tx of monthAll) {
+      if (tx.type === 'income') income += 1;
+      else expense += 1;
+      if (tx.categoryId === 'exp-emi') emi += 1;
+    }
+    return { all: monthAll.length, expense, income, emi };
+  }, [monthAll]);
+
+  const effectiveType: TransactionType | 'all' =
+    filterMode === 'emi' ? 'expense' : filterMode;
+  const effectiveCategoryId =
+    filterMode === 'emi' ? 'exp-emi' : categoryFilter;
+
   const visibleCategories = useMemo(() => {
-    if (typeFilter === 'all') return data.categories;
-    return data.categories.filter((c) => c.type === typeFilter);
-  }, [data.categories, typeFilter]);
+    if (effectiveType === 'all') return data.categories;
+    return data.categories.filter((c) => c.type === effectiveType);
+  }, [data.categories, effectiveType]);
 
   const filtered = useMemo(
     () =>
@@ -48,13 +89,20 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
         data.transactions,
         {
           monthKey: selectedMonth,
-          type: typeFilter,
-          categoryId: categoryFilter,
+          type: effectiveType,
+          categoryId: effectiveCategoryId,
           search,
         },
         data.categories
       ),
-    [data.transactions, selectedMonth, typeFilter, categoryFilter, search, data.categories]
+    [
+      data.transactions,
+      selectedMonth,
+      effectiveType,
+      effectiveCategoryId,
+      search,
+      data.categories,
+    ]
   );
 
   const sections = useMemo(
@@ -70,16 +118,77 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
   const handleDelete = (tx: Transaction) => {
     confirmAction(
       'Delete Entry',
-      `Remove "${tx.title}" (${formatCurrency(tx.amount, data.settings.currency)})?`,
+      `Remove "${tx.title}" (${formatCurrency(tx.amount, currency)})?`,
       () => deleteTransaction(tx.id)
     );
   };
 
+  const handleExport = () => {
+    const source = filtered.length > 0 ? filtered : data.transactions;
+    void exportTransactionsCsvFile(source, data.categories, `xtrack-${selectedMonth}`);
+  };
+
+  const primaryTone = theme.isDark ? theme.primaryBright : theme.primary;
+
   return (
     <View style={[styles.screen, { backgroundColor: theme.background }]}>
       <View style={styles.topControls}>
+        {/* Statement Heading + Export CSV */}
+        <View style={styles.statementHeader}>
+          <View>
+            <Text style={[styles.statementEyebrow, { color: primaryTone }]}>
+              {formatMonthLabel(selectedMonth, true).toUpperCase()} · STATEMENT
+            </Text>
+            <Text style={[styles.headingTitle, { color: theme.textPrimary }]}>
+              Activity ledger
+            </Text>
+          </View>
+          <Pressable
+            onPress={handleExport}
+            style={({ pressed }) => [
+              styles.exportBtn,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            <MaterialCommunityIcons name="download-outline" size={15} color={theme.textPrimary} />
+            <Text style={[styles.exportBtnText, { color: theme.textPrimary }]}>Export CSV</Text>
+          </Pressable>
+        </View>
+
         <MonthSelector />
 
+        {/* 3-Column Precision Ledger Cashflow Strip */}
+        <View
+          style={[
+            styles.cashflowStrip,
+            { backgroundColor: theme.surface, borderColor: theme.border },
+          ]}
+        >
+          <View style={[styles.stripCell, { borderRightColor: theme.border, borderRightWidth: 1 }]}>
+            <Text style={[styles.stripLabel, { color: theme.textSecondary }]}>INFLOW</Text>
+            <Text numberOfLines={1} style={[styles.stripVal, { color: theme.income }]}>
+              +{formatCurrency(monthSummary.income, currency)}
+            </Text>
+          </View>
+          <View style={[styles.stripCell, { borderRightColor: theme.border, borderRightWidth: 1 }]}>
+            <Text style={[styles.stripLabel, { color: theme.textSecondary }]}>OUTFLOW</Text>
+            <Text numberOfLines={1} style={[styles.stripVal, { color: theme.warning }]}>
+              -{formatCurrency(monthSummary.expense, currency)}
+            </Text>
+          </View>
+          <View style={[styles.stripCell, { backgroundColor: theme.surfaceLow }]}>
+            <Text style={[styles.stripLabel, { color: theme.textSecondary }]}>NET</Text>
+            <Text numberOfLines={1} style={[styles.stripVal, { color: primaryTone }]}>
+              {formatCurrency(monthSummary.net, currency, true)}
+            </Text>
+          </View>
+        </View>
+
+        {/* Search + Category Tune Button */}
         <View style={styles.searchRow}>
           <View
             style={[
@@ -87,17 +196,17 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
               { backgroundColor: theme.surface, borderColor: theme.border },
             ]}
           >
-            <MaterialCommunityIcons name="magnify" size={19} color={theme.primary} />
+            <MaterialCommunityIcons name="magnify" size={18} color={theme.textSecondary} />
             <TextInput
               value={search}
               onChangeText={setSearch}
-              placeholder="Search expenses or salary..."
+              placeholder="Search merchant, UPI, or category..."
               placeholderTextColor={theme.textMuted}
               style={[styles.searchInput, { color: theme.textPrimary }]}
             />
             {search.length > 0 && (
               <Pressable onPress={() => setSearch('')} hitSlop={8}>
-                <MaterialCommunityIcons name="close-circle" size={18} color={theme.textMuted} />
+                <MaterialCommunityIcons name="close-circle" size={17} color={theme.textMuted} />
               </Pressable>
             )}
           </View>
@@ -109,7 +218,7 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
               {
                 backgroundColor:
                   showCategories || categoryFilter !== 'all'
-                    ? theme.primarySoft
+                    ? theme.surfaceVariant
                     : theme.surface,
                 borderColor:
                   showCategories || categoryFilter !== 'all'
@@ -123,45 +232,65 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
               size={18}
               color={
                 showCategories || categoryFilter !== 'all'
-                  ? theme.primaryBright
+                  ? primaryTone
                   : theme.textSecondary
               }
             />
           </Pressable>
         </View>
 
-        <View style={styles.typeRow}>
-          {(['all', 'expense', 'income'] as const).map((opt) => {
-            const active = typeFilter === opt;
+        {/* Filter Chips with Counts */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.typeRow}
+        >
+          {(
+            [
+              { id: 'all', label: 'All', count: counts.all },
+              { id: 'expense', label: 'Expenses', count: counts.expense },
+              { id: 'income', label: 'Income', count: counts.income },
+              { id: 'emi', label: 'EMIs', count: counts.emi },
+            ] as const
+          ).map((opt) => {
+            const active = filterMode === opt.id;
             return (
               <Pressable
-                key={opt}
+                key={opt.id}
                 onPress={() => {
-                  setTypeFilter(opt);
+                  setFilterMode(opt.id);
                   setCategoryFilter('all');
                 }}
                 style={[
                   styles.typeChip,
                   {
                     backgroundColor: active ? theme.primary : theme.surface,
-                    borderColor: active ? theme.primaryBright : theme.border,
+                    borderColor: active ? theme.primary : theme.border,
                   },
                 ]}
               >
                 <Text
                   style={[
                     styles.typeChipText,
-                    { color: active ? theme.primaryTextOnGold : theme.textSecondary },
+                    { color: active ? '#FFFFFF' : theme.textSecondary },
                   ]}
                 >
-                  {opt === 'all' ? 'All' : opt === 'expense' ? 'Expenses' : 'Income'}
+                  {opt.label}
+                </Text>
+                <Text
+                  style={[
+                    styles.typeChipCount,
+                    { color: active ? 'rgba(255,255,255,0.82)' : theme.textMuted },
+                  ]}
+                >
+                  {opt.count}
                 </Text>
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
 
-        {(showCategories || categoryFilter !== 'all') && (
+        {(showCategories || categoryFilter !== 'all') && filterMode !== 'emi' && (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -173,7 +302,7 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
                 styles.catFilterChip,
                 {
                   backgroundColor:
-                    categoryFilter === 'all' ? theme.primarySoft : theme.surface,
+                    categoryFilter === 'all' ? theme.surfaceVariant : theme.surface,
                   borderColor:
                     categoryFilter === 'all' ? theme.borderGold : theme.border,
                 },
@@ -182,7 +311,7 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
               <Text
                 style={[
                   styles.catFilterText,
-                  { color: categoryFilter === 'all' ? theme.primaryBright : theme.textSecondary },
+                  { color: categoryFilter === 'all' ? primaryTone : theme.textSecondary },
                 ]}
               >
                 All Categories
@@ -229,52 +358,74 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
         stickySectionHeadersEnabled={false}
         showsVerticalScrollIndicator={false}
         renderSectionHeader={({ section }) => (
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionDate, { color: theme.primary }]}>
-              {formatDateHeading(section.dateISO)}
+          <View
+            style={[
+              styles.sectionHeader,
+              { backgroundColor: theme.surfaceLow, borderColor: theme.border },
+            ]}
+          >
+            <Text style={[styles.sectionDate, { color: theme.textSecondary }]}>
+              {formatDateHeading(section.dateISO).toUpperCase()}
             </Text>
             <Text
               style={[
                 styles.sectionNet,
-                { color: section.netTotal >= 0 ? theme.income : theme.textMuted },
+                { color: section.netTotal >= 0 ? theme.income : theme.textSecondary },
               ]}
             >
-              {formatCurrency(section.netTotal, data.settings.currency, true)}
+              {formatCurrency(section.netTotal, currency, true)}
             </Text>
           </View>
         )}
-        renderItem={({ item }) => (
-          <View style={styles.itemWrap}>
-            <TransactionRow
-              transaction={item}
-              category={categoryMap.get(item.categoryId)}
-              onPress={onEditTransaction}
-              onDelete={handleDelete}
-            />
-          </View>
-        )}
+        renderItem={({ item, index, section }) => {
+          const isLast = index === section.data.length - 1;
+          return (
+            <View
+              style={[
+                styles.groupedItemWrap,
+                {
+                  backgroundColor: theme.surface,
+                  borderLeftColor: theme.border,
+                  borderRightColor: theme.border,
+                  borderBottomColor: theme.border,
+                  borderBottomWidth: isLast ? 1 : 0,
+                  borderBottomLeftRadius: isLast ? 10 : 0,
+                  borderBottomRightRadius: isLast ? 10 : 0,
+                  marginBottom: isLast ? 10 : 0,
+                },
+              ]}
+            >
+              <TransactionRow
+                transaction={item}
+                category={categoryMap.get(item.categoryId)}
+                onPress={onEditTransaction}
+                onDelete={handleDelete}
+                grouped
+                showDivider={!isLast}
+              />
+            </View>
+          );
+        }}
         ListEmptyComponent={
           <View
             style={[
               styles.emptyState,
-              { backgroundColor: theme.surface, borderColor: theme.borderGold },
+              { backgroundColor: theme.surface, borderColor: theme.border },
             ]}
           >
-            <MaterialCommunityIcons name="receipt-text-outline" size={34} color={theme.primary} />
+            <MaterialCommunityIcons name="receipt-text-outline" size={34} color={primaryTone} />
             <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>
               No transactions in this view
             </Text>
-            <Text style={[styles.emptySub, { color: theme.textMuted }]}>
+            <Text style={[styles.emptySub, { color: theme.textSecondary }]}>
               Every salary, expense, or EMI payment you record appears here grouped by day.
             </Text>
             <Pressable
               onPress={onOpenAdd}
               style={[styles.emptyCta, { backgroundColor: theme.primary }]}
             >
-              <MaterialCommunityIcons name="plus" size={16} color={theme.primaryTextOnGold} />
-              <Text style={[styles.emptyCtaText, { color: theme.primaryTextOnGold }]}>
-                Add Entry
-              </Text>
+              <MaterialCommunityIcons name="plus" size={16} color="#FFFFFF" />
+              <Text style={styles.emptyCtaText}>Add Entry</Text>
             </Pressable>
           </View>
         }
@@ -289,8 +440,62 @@ const styles = StyleSheet.create({
   },
   topControls: {
     paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingTop: 14,
+    paddingBottom: 6,
     gap: 10,
+  },
+  statementHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  statementEyebrow: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.9,
+    fontVariant: ['tabular-nums'],
+  },
+  headingTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+    marginTop: 1,
+  },
+  exportBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  exportBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  cashflowStrip: {
+    flexDirection: 'row',
+    borderRadius: 8,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  stripCell: {
+    flex: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    gap: 2,
+  },
+  stripLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+  },
+  stripVal: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   searchRow: {
     flexDirection: 'row',
@@ -299,44 +504,53 @@ const styles = StyleSheet.create({
   },
   searchBox: {
     flex: 1,
+    height: 40,
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingHorizontal: 11,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13.5,
+    paddingVertical: 0,
   },
   filterIconBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
+    width: 40,
+    height: 40,
+    borderRadius: 8,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-  },
   typeRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 6,
+    paddingRight: 8,
   },
   typeChip: {
-    flex: 1,
-    paddingVertical: 9,
-    borderRadius: 12,
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: 8,
     borderWidth: 1,
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
   },
   typeChipText: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  typeChipCount: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   catStrip: {
-    gap: 8,
-    paddingBottom: 4,
+    gap: 6,
+    paddingBottom: 2,
   },
   catFilterChip: {
     flexDirection: 'row',
@@ -344,7 +558,7 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 10,
+    borderRadius: 999,
     borderWidth: 1,
   },
   catFilterText: {
@@ -352,56 +566,65 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   listContent: {
-    padding: 16,
-    paddingBottom: 116,
+    paddingHorizontal: 16,
+    paddingTop: 6,
+    paddingBottom: 112,
   },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 10,
-    marginBottom: 8,
-    paddingHorizontal: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginTop: 6,
+    borderTopLeftRadius: 10,
+    borderTopRightRadius: 10,
+    borderWidth: 1,
   },
   sectionDate: {
-    fontSize: 13,
+    fontSize: 11,
     fontWeight: '700',
+    letterSpacing: 0.6,
   },
   sectionNet: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
-  itemWrap: {
-    marginBottom: 8,
+  groupedItemWrap: {
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    overflow: 'hidden',
   },
   emptyState: {
-    marginTop: 24,
-    borderRadius: 18,
+    marginTop: 18,
+    borderRadius: 12,
     borderWidth: 1,
     padding: 28,
     alignItems: 'center',
     gap: 8,
   },
   emptyTitle: {
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: '700',
   },
   emptySub: {
     fontSize: 13,
     textAlign: 'center',
+    lineHeight: 19,
   },
   emptyCta: {
+    marginTop: 6,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 12,
-    marginTop: 6,
+    gap: 5,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 999,
   },
   emptyCtaText: {
+    color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
   },
 });

@@ -1,6 +1,4 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
 import React, { useEffect, useState } from 'react';
 import {
   Linking,
@@ -27,10 +25,44 @@ import {
 } from '../constants/links';
 import { useExpenses } from '../context/ExpenseContext';
 import { CurrencyCode, ThemeMode, TransactionType } from '../types/expense';
-import { transactionsToCsv } from '../utils/csv';
 import { confirmAction, notifyMessage } from '../utils/dialogs';
+import { exportTransactionsCsvFile } from '../utils/exportCsv';
 import { getBiometricCapability } from '../utils/security';
 import { checkForAppUpdate, ReleaseManifest } from '../utils/updateChecker';
+
+interface SwitchPillProps {
+  checked: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+}
+
+const SwitchPill: React.FC<SwitchPillProps> = ({ checked, disabled, onToggle }) => {
+  const { theme } = useExpenses();
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={onToggle}
+      accessibilityRole="switch"
+      accessibilityState={{ checked, disabled }}
+      style={[
+        styles.switchTrack,
+        {
+          backgroundColor: checked ? theme.primary : theme.surfaceElevated,
+          borderColor: checked ? theme.primary : theme.border,
+          justifyContent: checked ? 'flex-end' : 'flex-start',
+          opacity: disabled ? 0.5 : 1,
+        },
+      ]}
+    >
+      <View
+        style={[
+          styles.switchThumb,
+          { backgroundColor: checked ? '#FFFFFF' : theme.textMuted },
+        ]}
+      />
+    </Pressable>
+  );
+};
 
 export const SettingsScreen: React.FC = () => {
   const {
@@ -44,6 +76,8 @@ export const SettingsScreen: React.FC = () => {
     importCsvData,
     clearAllData,
   } = useExpenses();
+
+  const primaryTone = theme.isDark ? theme.primaryBright : theme.primary;
 
   const [overallBudgetText, setOverallBudgetText] = useState(
     data.settings.overallMonthlyBudget > 0
@@ -68,14 +102,13 @@ export const SettingsScreen: React.FC = () => {
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [csvInput, setCsvInput] = useState('');
 
-  // Security / Privacy modals
   const [passcodeModalOpen, setPasscodeModalOpen] = useState(false);
   const [disableModalOpen, setDisableModalOpen] = useState(false);
   const [disablePasscodeInput, setDisablePasscodeInput] = useState('');
   const [bioAvailable, setBioAvailable] = useState(false);
   const [bioLabel, setBioLabel] = useState('Fingerprint');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
-  const [updateStatusText, setUpdateStatusText] = useState(`Installed v${APP_VERSION}`);
+  const [updateStatusText, setUpdateStatusText] = useState(`v${APP_VERSION} · Up to date`);
   const [pendingRelease, setPendingRelease] = useState<ReleaseManifest | null>(null);
 
   const handleCheckUpdate = async () => {
@@ -96,12 +129,12 @@ export const SettingsScreen: React.FC = () => {
     if (res.hasUpdate && res.latest) {
       setPendingRelease(res.latest);
       setUpdateStatusText(
-        `Update v${res.latest.version} ready · Tap to ${Platform.OS === 'web' ? 'refresh' : 'download APK'}`
+        `v${res.latest.version} ready · Tap to ${Platform.OS === 'web' ? 'refresh' : 'download'}`
       );
     } else if (res.latest) {
-      setUpdateStatusText(`You are on the latest version (v${APP_VERSION})`);
+      setUpdateStatusText(`v${APP_VERSION} · Up to date`);
     } else {
-      setUpdateStatusText(`Installed v${APP_VERSION} · Connect to check online`);
+      setUpdateStatusText(`v${APP_VERSION} · Offline`);
     }
   };
 
@@ -130,48 +163,9 @@ export const SettingsScreen: React.FC = () => {
     notifyMessage(
       'Budget Updated',
       nextVal > 0
-        ? `Overall monthly budget set to ${CURRENCIES[data.settings.currency].symbol}${nextVal}.`
-        : 'Overall monthly budget cleared.'
+        ? `Monthly budget cap set to ${CURRENCIES[data.settings.currency].symbol}${nextVal}.`
+        : 'Monthly budget cap cleared.'
     );
-  };
-
-  const handleExportCsv = async () => {
-    if (data.transactions.length === 0) {
-      notifyMessage('Nothing to Export', 'Add at least one transaction before exporting CSV.');
-      return;
-    }
-
-    const csv = transactionsToCsv(data.transactions, data.categories);
-    const filename = `xtrack-export-${new Date().toISOString().slice(0, 10)}.csv`;
-
-    try {
-      if (Platform.OS === 'web' && typeof document !== 'undefined') {
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = filename;
-        anchor.click();
-        URL.revokeObjectURL(url);
-        notifyMessage('Export Ready', `Downloaded ${filename}`);
-        return;
-      }
-
-      const file = new File(Paths.cache, filename);
-      file.create({ overwrite: true });
-      await file.write(csv);
-
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(file.uri, {
-          mimeType: 'text/csv',
-          dialogTitle: 'Export Xtrack Transactions',
-        });
-      } else {
-        notifyMessage('Export Saved', `Saved to ${file.uri}`);
-      }
-    } catch {
-      notifyMessage('Export Failed', 'Could not create the CSV export file.');
-    }
   };
 
   const handleImportCsv = () => {
@@ -206,468 +200,465 @@ export const SettingsScreen: React.FC = () => {
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      {/* Vault Privacy & Security */}
-      <View
-        style={[
-          styles.card,
-          { backgroundColor: theme.surface, borderColor: theme.borderGold },
-        ]}
-      >
-        <View style={styles.cardHeader}>
-          <View style={styles.secTitleRow}>
-            <MaterialCommunityIcons
-              name={data.settings.lockEnabled ? 'shield-check-outline' : 'shield-lock'}
-              size={19}
-              color={theme.primaryBright}
-            />
-            <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>
-              Vault Privacy & Lock
-            </Text>
+      {/* Page Heading */}
+      <View>
+        <Text style={[styles.pageTitle, { color: theme.textPrimary }]}>
+          Settings & vault
+        </Text>
+        <Text style={[styles.pageSub, { color: theme.textSecondary }]}>
+          Privacy, currency, categories, and local backup
+        </Text>
+      </View>
+
+      {/* PREFERENCES */}
+      <View style={styles.groupWrap}>
+        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>PREFERENCES</Text>
+        <View
+          style={[
+            styles.groupCard,
+            { backgroundColor: theme.surface, borderColor: theme.border },
+          ]}
+        >
+          {/* Currency Row */}
+          <View style={[styles.groupRowCol, { borderBottomColor: theme.border, borderBottomWidth: 1 }]}>
+            <View style={styles.rowHeaderLine}>
+              <MaterialCommunityIcons name="cash-multiple" size={18} color={primaryTone} />
+              <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>Currency</Text>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipRow}
+            >
+              {(Object.keys(CURRENCIES) as CurrencyCode[]).map((code) => {
+                const c = CURRENCIES[code];
+                const active = data.settings.currency === code;
+                return (
+                  <Pressable
+                    key={code}
+                    onPress={() => updateSettings({ currency: code })}
+                    style={[
+                      styles.miniChip,
+                      {
+                        backgroundColor: active ? theme.primary : theme.surfaceLow,
+                        borderColor: active ? theme.primary : theme.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.miniChipText,
+                        { color: active ? '#FFFFFF' : theme.textSecondary },
+                      ]}
+                    >
+                      {c.code} ({c.symbol})
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           </View>
+
+          {/* Theme Mode Row */}
+          <View style={[styles.groupRow, { borderBottomColor: theme.border, borderBottomWidth: 1 }]}>
+            <View style={styles.rowLeft}>
+              <MaterialCommunityIcons name="palette-outline" size={18} color={primaryTone} />
+              <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>Theme</Text>
+            </View>
+            <View
+              style={[
+                styles.themeSegWrap,
+                { backgroundColor: theme.surfaceLow, borderColor: theme.border },
+              ]}
+            >
+              {(['light', 'system', 'dark'] as ThemeMode[]).map((mode) => {
+                const active = data.settings.themeMode === mode;
+                return (
+                  <Pressable
+                    key={mode}
+                    onPress={() => updateSettings({ themeMode: mode })}
+                    style={[
+                      styles.themeSegBtn,
+                      active && { backgroundColor: theme.primary },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.themeSegText,
+                        { color: active ? '#FFFFFF' : theme.textSecondary },
+                      ]}
+                    >
+                      {mode === 'light' ? 'Light' : mode === 'system' ? 'System' : 'Dark'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* Monthly Budget Cap */}
+          <View style={styles.groupRowCol}>
+            <View style={styles.rowHeaderLine}>
+              <MaterialCommunityIcons name="piggy-bank-outline" size={18} color={theme.income} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>
+                  Monthly budget cap
+                </Text>
+                <Text style={[styles.rowSub, { color: theme.textSecondary }]}>
+                  Tracks overall progress bar on Home
+                </Text>
+              </View>
+            </View>
+            <View style={styles.budgetRow}>
+              <TextInput
+                value={overallBudgetText}
+                onChangeText={setOverallBudgetText}
+                placeholder="e.g., 75000 (0 to disable)"
+                placeholderTextColor={theme.textMuted}
+                keyboardType="decimal-pad"
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.surfaceLow,
+                    borderColor: theme.border,
+                    color: theme.textPrimary,
+                  },
+                ]}
+              />
+              <Pressable
+                onPress={handleSaveOverallBudget}
+                style={[styles.saveSmallBtn, { backgroundColor: theme.primary }]}
+              >
+                <Text style={styles.saveSmallText}>Save</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </View>
+
+      {/* VAULT SECURITY */}
+      <View style={styles.groupWrap}>
+        <View style={styles.groupHeaderRow}>
+          <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>VAULT SECURITY</Text>
           <View
             style={[
-              styles.secBadge,
+              styles.statusPill,
               {
-                backgroundColor: data.settings.lockEnabled
-                  ? theme.incomeSoft
-                  : theme.background,
-                borderColor: data.settings.lockEnabled ? theme.income : theme.border,
+                backgroundColor: data.settings.lockEnabled ? theme.incomeSoft : theme.surfaceLow,
               },
             ]}
           >
             <Text
               style={[
-                styles.secBadgeText,
+                styles.statusPillText,
                 {
-                  color: data.settings.lockEnabled ? theme.income : theme.textMuted,
+                  color: data.settings.lockEnabled ? theme.incomeBadgeText : theme.textSecondary,
                 },
               ]}
             >
-              {data.settings.lockEnabled ? 'Protected' : 'Off'}
+              {data.settings.lockEnabled ? 'Protected' : 'Unlocked'}
             </Text>
           </View>
         </View>
 
-        <Pressable
-          onPress={() => setPasscodeModalOpen(true)}
+        <View
           style={[
-            styles.actionRow,
-            { borderColor: theme.borderGold, backgroundColor: theme.primarySoft },
+            styles.groupCard,
+            { backgroundColor: theme.surface, borderColor: theme.border },
           ]}
         >
-          <MaterialCommunityIcons name="key-variant" size={20} color={theme.primaryBright} />
-          <View style={styles.actionBody}>
-            <Text style={[styles.actionTitle, { color: theme.textPrimary }]}>
-              {data.settings.lockEnabled ? 'Change Password / PIN' : 'Set Password / PIN Lock'}
-            </Text>
-            <Text style={[styles.actionSub, { color: theme.textSecondary }]}>
-              {data.settings.lockEnabled
-                ? `Active mode: ${data.settings.passcodeMode === 'pin' ? 'Numeric PIN' : 'Password'}`
-                : 'Require password or fingerprint to open Xtrack'}
-            </Text>
-          </View>
-          <MaterialCommunityIcons name="chevron-right" size={18} color={theme.primaryBright} />
-        </Pressable>
-
-        {data.settings.lockEnabled && (
-          <>
-            <Pressable
-              disabled={!bioAvailable}
-              onPress={() =>
-                updateSettings({ biometricsEnabled: !data.settings.biometricsEnabled })
-              }
-              style={[
-                styles.actionRow,
-                {
-                  borderColor: theme.border,
-                  backgroundColor: theme.background,
-                  opacity: bioAvailable ? 1 : 0.55,
-                },
-              ]}
-            >
-              <MaterialCommunityIcons
-                name="fingerprint"
-                size={20}
-                color={data.settings.biometricsEnabled ? theme.primaryBright : theme.textMuted}
-              />
-              <View style={styles.actionBody}>
-                <Text style={[styles.actionTitle, { color: theme.textPrimary }]}>
-                  {bioLabel} Unlock
-                </Text>
-                <Text style={[styles.actionSub, { color: theme.textMuted }]}>
-                  {bioAvailable
-                    ? data.settings.biometricsEnabled
-                      ? 'Enabled for quick biometric unlock'
-                      : 'Tap to enable fingerprint unlock'
-                    : 'Enroll fingerprint in device settings to use'}
-                </Text>
-              </View>
-              <MaterialCommunityIcons
-                name={
-                  data.settings.biometricsEnabled && bioAvailable
-                    ? 'check-circle'
-                    : 'circle-outline'
-                }
-                size={20}
-                color={
-                  data.settings.biometricsEnabled && bioAvailable
-                    ? theme.primaryBright
-                    : theme.textMuted
-                }
-              />
-            </Pressable>
-
-            <Pressable
-              onPress={() =>
-                updateSettings({ lockOnBackground: !data.settings.lockOnBackground })
-              }
-              style={[
-                styles.actionRow,
-                { borderColor: theme.border, backgroundColor: theme.background },
-              ]}
-            >
-              <MaterialCommunityIcons
-                name="lock-reset"
-                size={20}
-                color={data.settings.lockOnBackground ? theme.primaryBright : theme.textMuted}
-              />
-              <View style={styles.actionBody}>
-                <Text style={[styles.actionTitle, { color: theme.textPrimary }]}>
-                  Auto-Lock When Leaving App
-                </Text>
-                <Text style={[styles.actionSub, { color: theme.textMuted }]}>
-                  {data.settings.lockOnBackground
-                    ? 'Locks immediately in app switcher'
-                    : 'Only locks on fresh app launch'}
-                </Text>
-              </View>
-              <MaterialCommunityIcons
-                name={data.settings.lockOnBackground ? 'check-circle' : 'circle-outline'}
-                size={20}
-                color={data.settings.lockOnBackground ? theme.primaryBright : theme.textMuted}
-              />
-            </Pressable>
-
-            <View style={styles.lockActionsRow}>
-              <Pressable
-                onPress={lockVaultNow}
-                style={[
-                  styles.halfBtn,
-                  { backgroundColor: theme.background, borderColor: theme.borderGold },
-                ]}
-              >
-                <MaterialCommunityIcons name="lock-outline" size={16} color={theme.primaryBright} />
-                <Text style={[styles.halfBtnText, { color: theme.primaryBright }]}>
-                  Lock Now
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  setDisablePasscodeInput('');
-                  setDisableModalOpen(true);
-                }}
-                style={[
-                  styles.halfBtn,
-                  { backgroundColor: theme.expenseSoft, borderColor: theme.expenseSoft },
-                ]}
-              >
-                <MaterialCommunityIcons name="lock-open-outline" size={16} color={theme.expense} />
-                <Text style={[styles.halfBtnText, { color: theme.expense }]}>
-                  Disable Lock
-                </Text>
-              </Pressable>
-            </View>
-          </>
-        )}
-      </View>
-
-      {/* Currency */}
-      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-        <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>Currency</Text>
-        <View style={styles.chipWrap}>
-          {(Object.keys(CURRENCIES) as CurrencyCode[]).map((code) => {
-            const c = CURRENCIES[code];
-            const active = data.settings.currency === code;
-            return (
-              <Pressable
-                key={code}
-                onPress={() => updateSettings({ currency: code })}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: active ? theme.primarySoft : theme.background,
-                    borderColor: active ? theme.borderGold : theme.border,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    { color: active ? theme.primaryBright : theme.textSecondary },
-                  ]}
-                >
-                  {c.symbol} {c.code}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* Appearance */}
-      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-        <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>Appearance</Text>
-        <View style={styles.themeRow}>
-          {(['dark', 'light', 'system'] as ThemeMode[]).map((mode) => {
-            const active = data.settings.themeMode === mode;
-            const icon =
-              mode === 'system'
-                ? 'cellphone'
-                : mode === 'light'
-                ? 'weather-sunny'
-                : 'weather-night';
-            return (
-              <Pressable
-                key={mode}
-                onPress={() => updateSettings({ themeMode: mode })}
-                style={[
-                  styles.themeBtn,
-                  {
-                    backgroundColor: active ? theme.primarySoft : theme.background,
-                    borderColor: active ? theme.borderGold : theme.border,
-                  },
-                ]}
-              >
-                <MaterialCommunityIcons
-                  name={icon}
-                  size={16}
-                  color={active ? theme.primaryBright : theme.textSecondary}
-                />
-                <Text
-                  style={[
-                    styles.themeLabel,
-                    { color: active ? theme.primaryBright : theme.textSecondary },
-                  ]}
-                >
-                  {mode === 'dark' ? 'Obsidian' : mode}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* Overall Monthly Budget */}
-      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-        <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>
-          Monthly Spend Limit
-        </Text>
-        <View style={styles.budgetRow}>
-          <TextInput
-            value={overallBudgetText}
-            onChangeText={setOverallBudgetText}
-            placeholder="e.g., 50000 (0 to disable)"
-            placeholderTextColor={theme.textMuted}
-            keyboardType="decimal-pad"
+          <Pressable
+            onPress={() => setPasscodeModalOpen(true)}
             style={[
-              styles.input,
-              {
-                backgroundColor: theme.background,
-                borderColor: theme.border,
-                color: theme.textPrimary,
+              styles.groupRow,
+              data.settings.lockEnabled && {
+                borderBottomColor: theme.border,
+                borderBottomWidth: 1,
               },
             ]}
-          />
-          <Pressable
-            onPress={handleSaveOverallBudget}
-            style={[styles.saveSmallBtn, { backgroundColor: theme.primary }]}
           >
-            <Text style={[styles.saveSmallText, { color: theme.primaryTextOnGold }]}>
-              Save
+            <View style={styles.rowLeft}>
+              <MaterialCommunityIcons name="dialpad" size={19} color={primaryTone} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>
+                  Vault passcode
+                </Text>
+                <Text
+                  style={[
+                    styles.rowSub,
+                    { color: data.settings.lockEnabled ? theme.income : theme.textSecondary },
+                  ]}
+                >
+                  {data.settings.lockEnabled
+                    ? `${data.settings.passcodeMode === 'pin' ? 'Numeric PIN' : 'Password'} active`
+                    : 'Set PIN or password to protect vault'}
+                </Text>
+              </View>
+            </View>
+            <Text style={[styles.linkText, { color: primaryTone }]}>
+              {data.settings.lockEnabled ? 'Change' : 'Set up'}
             </Text>
           </Pressable>
-        </View>
-      </View>
 
-      {/* Custom Categories */}
-      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-        <View style={styles.cardHeader}>
-          <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>
-            Custom Categories
-          </Text>
-          <Pressable
-            onPress={() => setCatModalOpen(true)}
-            style={[
-              styles.smallAction,
-              { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
-            ]}
-          >
-            <MaterialCommunityIcons name="plus" size={16} color={theme.primaryBright} />
-            <Text style={[styles.smallActionText, { color: theme.primaryBright }]}>New</Text>
-          </Pressable>
-        </View>
-
-        {customCategories.length === 0 ? (
-          <Text style={[styles.mutedDesc, { color: theme.textMuted }]}>
-            Create custom categories with your own icons and accent colors.
-          </Text>
-        ) : (
-          <View style={styles.customCatList}>
-            {customCategories.map((cat) => (
+          {data.settings.lockEnabled && (
+            <>
               <View
-                key={cat.id}
-                style={[
-                  styles.customCatRow,
-                  { backgroundColor: theme.background, borderColor: theme.border },
-                ]}
+                style={[styles.groupRow, { borderBottomColor: theme.border, borderBottomWidth: 1 }]}
               >
-                <View style={styles.customCatLeft}>
-                  <MaterialCommunityIcons
-                    name={cat.icon as keyof typeof MaterialCommunityIcons.glyphMap}
-                    size={18}
-                    color={cat.color}
-                  />
-                  <Text style={[styles.customCatName, { color: theme.textPrimary }]}>
-                    {cat.name}
-                  </Text>
-                  <Text style={[styles.customCatType, { color: theme.textMuted }]}>
-                    ({cat.type})
-                  </Text>
+                <View style={styles.rowLeft}>
+                  <MaterialCommunityIcons name="fingerprint" size={19} color={theme.textSecondary} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>
+                      Biometric unlock
+                    </Text>
+                    <Text style={[styles.rowSub, { color: theme.textSecondary }]}>
+                      {bioAvailable
+                        ? `Auto-prompt ${bioLabel} on launch`
+                        : 'Enroll fingerprint in device settings'}
+                    </Text>
+                  </View>
                 </View>
-                <Pressable
-                  onPress={() =>
-                    confirmAction(
-                      'Delete Category',
-                      `Delete "${cat.name}"? Existing entries move to Other.`,
-                      () => deleteCustomCategory(cat.id)
-                    )
+                <SwitchPill
+                  checked={Boolean(data.settings.biometricsEnabled && bioAvailable)}
+                  disabled={!bioAvailable}
+                  onToggle={() =>
+                    updateSettings({ biometricsEnabled: !data.settings.biometricsEnabled })
                   }
+                />
+              </View>
+
+              <View
+                style={[styles.groupRow, { borderBottomColor: theme.border, borderBottomWidth: 1 }]}
+              >
+                <View style={styles.rowLeft}>
+                  <MaterialCommunityIcons name="eye-off-outline" size={19} color={theme.textSecondary} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>
+                      Privacy shield
+                    </Text>
+                    <Text style={[styles.rowSub, { color: theme.textSecondary }]}>
+                      Lock when app backgrounds
+                    </Text>
+                  </View>
+                </View>
+                <SwitchPill
+                  checked={data.settings.lockOnBackground}
+                  onToggle={() =>
+                    updateSettings({ lockOnBackground: !data.settings.lockOnBackground })
+                  }
+                />
+              </View>
+
+              <View style={styles.lockActionsRow}>
+                <Pressable
+                  onPress={lockVaultNow}
+                  style={[
+                    styles.halfBtn,
+                    { backgroundColor: theme.surfaceLow, borderColor: theme.border },
+                  ]}
                 >
-                  <MaterialCommunityIcons name="trash-can-outline" size={18} color={theme.expense} />
+                  <MaterialCommunityIcons name="lock-outline" size={15} color={primaryTone} />
+                  <Text style={[styles.halfBtnText, { color: primaryTone }]}>Lock Now</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    setDisablePasscodeInput('');
+                    setDisableModalOpen(true);
+                  }}
+                  style={[
+                    styles.halfBtn,
+                    { backgroundColor: theme.expenseSoft, borderColor: theme.expenseSoft },
+                  ]}
+                >
+                  <MaterialCommunityIcons name="lock-open-outline" size={15} color={theme.expense} />
+                  <Text style={[styles.halfBtnText, { color: theme.expense }]}>
+                    Disable Lock
+                  </Text>
                 </Pressable>
               </View>
-            ))}
-          </View>
-        )}
+            </>
+          )}
+        </View>
       </View>
 
-      {/* Data & Export */}
-      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-        <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>
-          Vault Data & Backup
+      {/* CATEGORIES & BACKUP */}
+      <View style={styles.groupWrap}>
+        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>
+          CATEGORIES & BACKUP
         </Text>
-
-        {Platform.OS === 'web' && (
-          <Pressable
-            onPress={() => void Linking.openURL(ANDROID_APK_URL)}
-            style={[
-              styles.actionRow,
-              { borderColor: theme.borderGold, backgroundColor: theme.primarySoft },
-            ]}
-          >
-            <MaterialCommunityIcons name="cellphone" size={20} color={theme.primaryBright} />
-            <View style={styles.actionBody}>
-              <Text style={[styles.actionTitle, { color: theme.textPrimary }]}>
-                Download Android App ({ANDROID_APK_VERSION})
-              </Text>
-              <Text style={[styles.actionSub, { color: theme.textSecondary }]}>
-                Standalone offline APK with Fingerprint Lock · {ANDROID_APK_SIZE}
-              </Text>
-            </View>
-            <MaterialCommunityIcons name="download-outline" size={18} color={theme.primaryBright} />
-          </Pressable>
-        )}
-
-        <Pressable
-          onPress={() => void handleCheckUpdate()}
-          disabled={checkingUpdate}
+        <View
           style={[
-            styles.actionRow,
-            {
-              borderColor: pendingRelease ? theme.borderGold : theme.border,
-              backgroundColor: pendingRelease ? theme.primarySoft : theme.background,
-            },
+            styles.groupCard,
+            { backgroundColor: theme.surface, borderColor: theme.border },
           ]}
         >
-          <MaterialCommunityIcons
-            name="update"
-            size={20}
-            color={pendingRelease ? theme.primaryBright : theme.textSecondary}
-          />
-          <View style={styles.actionBody}>
-            <Text style={[styles.actionTitle, { color: theme.textPrimary }]}>
-              {pendingRelease ? `Update Ready (v${pendingRelease.version})` : 'Check for App Updates'}
-            </Text>
-            <Text
-              style={[
-                styles.actionSub,
-                { color: pendingRelease ? theme.primaryBright : theme.textMuted },
-              ]}
+          {/* Custom Categories */}
+          <View style={[styles.groupRowCol, { borderBottomColor: theme.border, borderBottomWidth: 1 }]}>
+            <Pressable
+              onPress={() => setCatModalOpen(true)}
+              style={styles.groupRowInner}
             >
-              {updateStatusText}
-            </Text>
-          </View>
-          <MaterialCommunityIcons
-            name={pendingRelease ? 'arrow-top-right' : 'refresh'}
-            size={18}
-            color={pendingRelease ? theme.primaryBright : theme.textMuted}
-          />
-        </Pressable>
+              <View style={styles.rowLeft}>
+                <MaterialCommunityIcons name="shape-outline" size={19} color={theme.textSecondary} />
+                <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>
+                  Custom categories
+                </Text>
+              </View>
+              <Text style={[styles.linkText, { color: primaryTone }]}>
+                + New ({customCategories.length})
+              </Text>
+            </Pressable>
 
-        <Pressable
-          onPress={handleExportCsv}
-          style={[styles.actionRow, { borderColor: theme.border, backgroundColor: theme.background }]}
-        >
-          <MaterialCommunityIcons name="download-outline" size={20} color={theme.primaryBright} />
-          <View style={styles.actionBody}>
-            <Text style={[styles.actionTitle, { color: theme.textPrimary }]}>
-              Export Transactions as CSV
-            </Text>
-            <Text style={[styles.actionSub, { color: theme.textMuted }]}>
-              {data.transactions.length} entries stored locally on device
-            </Text>
+            {customCategories.length > 0 && (
+              <View style={styles.customCatList}>
+                {customCategories.map((cat) => (
+                  <View
+                    key={cat.id}
+                    style={[
+                      styles.customCatRow,
+                      { backgroundColor: theme.surfaceLow, borderColor: theme.border },
+                    ]}
+                  >
+                    <View style={styles.customCatLeft}>
+                      <MaterialCommunityIcons
+                        name={cat.icon as keyof typeof MaterialCommunityIcons.glyphMap}
+                        size={17}
+                        color={cat.color}
+                      />
+                      <Text style={[styles.customCatName, { color: theme.textPrimary }]}>
+                        {cat.name}
+                      </Text>
+                      <Text style={[styles.customCatType, { color: theme.textMuted }]}>
+                        ({cat.type})
+                      </Text>
+                    </View>
+                    <Pressable
+                      onPress={() =>
+                        confirmAction(
+                          'Delete Category',
+                          `Delete "${cat.name}"? Existing entries move to Other.`,
+                          () => deleteCustomCategory(cat.id)
+                        )
+                      }
+                    >
+                      <MaterialCommunityIcons name="trash-can-outline" size={17} color={theme.expense} />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            )}
           </View>
-          <MaterialCommunityIcons name="chevron-right" size={18} color={theme.textMuted} />
-        </Pressable>
 
-        <Pressable
-          onPress={() => setImportModalOpen(true)}
-          style={[styles.actionRow, { borderColor: theme.border, backgroundColor: theme.background }]}
-        >
-          <MaterialCommunityIcons name="upload-outline" size={20} color={theme.income} />
-          <View style={styles.actionBody}>
-            <Text style={[styles.actionTitle, { color: theme.textPrimary }]}>
-              Import CSV Backup
-            </Text>
-            <Text style={[styles.actionSub, { color: theme.textMuted }]}>
-              Paste exported CSV rows to restore entries
-            </Text>
-          </View>
-          <MaterialCommunityIcons name="chevron-right" size={18} color={theme.textMuted} />
-        </Pressable>
+          {/* Export CSV */}
+          <Pressable
+            onPress={() => void exportTransactionsCsvFile(data.transactions, data.categories)}
+            style={[styles.groupRow, { borderBottomColor: theme.border, borderBottomWidth: 1 }]}
+          >
+            <View style={styles.rowLeft}>
+              <MaterialCommunityIcons name="download-outline" size={19} color={theme.textSecondary} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>
+                  Export CSV
+                </Text>
+                <Text style={[styles.rowSub, { color: theme.textSecondary }]}>
+                  {data.transactions.length} entries stored locally
+                </Text>
+              </View>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={19} color={theme.textMuted} />
+          </Pressable>
 
-        <Pressable
-          onPress={() =>
-            confirmAction(
-              'Clear All Data',
-              'This permanently removes all transactions, budgets, and EMIs from this device.',
-              clearAllData,
-              'Clear All'
-            )
-          }
-          style={[styles.actionRow, { borderColor: theme.expenseSoft, backgroundColor: theme.expenseSoft }]}
-        >
-          <MaterialCommunityIcons name="trash-can-outline" size={20} color={theme.expense} />
-          <View style={styles.actionBody}>
-            <Text style={[styles.actionTitle, { color: theme.expense }]}>
-              Clear All Local Data
+          {/* Import CSV */}
+          <Pressable
+            onPress={() => setImportModalOpen(true)}
+            style={[styles.groupRow, { borderBottomColor: theme.border, borderBottomWidth: 1 }]}
+          >
+            <View style={styles.rowLeft}>
+              <MaterialCommunityIcons name="upload-outline" size={19} color={theme.textSecondary} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>
+                  Import CSV backup
+                </Text>
+                <Text style={[styles.rowSub, { color: theme.textSecondary }]}>
+                  Paste exported rows to restore entries
+                </Text>
+              </View>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={19} color={theme.textMuted} />
+          </Pressable>
+
+          {/* App Version & Update Check */}
+          <Pressable
+            onPress={() => void handleCheckUpdate()}
+            disabled={checkingUpdate}
+            style={[
+              styles.groupRow,
+              Platform.OS === 'web' && {
+                borderBottomColor: theme.border,
+                borderBottomWidth: 1,
+              },
+            ]}
+          >
+            <View style={styles.rowLeft}>
+              <MaterialCommunityIcons name="update" size={19} color={theme.income} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>
+                  {pendingRelease ? `Update ready (v${pendingRelease.version})` : 'App version'}
+                </Text>
+                <Text
+                  style={[
+                    styles.rowSub,
+                    { color: pendingRelease ? primaryTone : theme.textSecondary },
+                  ]}
+                >
+                  {updateStatusText}
+                </Text>
+              </View>
+            </View>
+            <Text style={[styles.linkText, { color: primaryTone }]}>
+              {pendingRelease ? 'Update' : 'Check'}
             </Text>
-            <Text style={[styles.actionSub, { color: theme.expense }]}>
-              Reset vault to an empty ledger
-            </Text>
-          </View>
-        </Pressable>
+          </Pressable>
+
+          {Platform.OS === 'web' && (
+            <Pressable
+              onPress={() => void Linking.openURL(ANDROID_APK_URL)}
+              style={styles.groupRow}
+            >
+              <View style={styles.rowLeft}>
+                <MaterialCommunityIcons name="cellphone" size={19} color={primaryTone} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>
+                    Android App ({ANDROID_APK_VERSION})
+                  </Text>
+                  <Text style={[styles.rowSub, { color: theme.textSecondary }]}>
+                    Offline APK · {ANDROID_APK_SIZE}
+                  </Text>
+                </View>
+              </View>
+              <Text style={[styles.linkText, { color: primaryTone }]}>Download</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
+
+      {/* DANGER ZONE */}
+      <Pressable
+        onPress={() =>
+          confirmAction(
+            'Clear All Data',
+            'This permanently removes all transactions, budgets, and EMIs from this device.',
+            clearAllData,
+            'Clear All'
+          )
+        }
+        style={[styles.dangerBtn, { backgroundColor: theme.expenseSoft }]}
+      >
+        <MaterialCommunityIcons name="delete-forever-outline" size={19} color={theme.expense} />
+        <Text style={[styles.dangerBtnText, { color: theme.expense }]}>
+          Clear All Local Data
+        </Text>
+      </Pressable>
 
       {/* New Custom Category Modal */}
       <Modal
@@ -677,7 +668,12 @@ export const SettingsScreen: React.FC = () => {
         onRequestClose={() => setCatModalOpen(false)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: theme.surface, borderColor: theme.borderGold }]}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
+          >
             <View style={styles.cardHeader}>
               <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>
                 New Category
@@ -695,15 +691,15 @@ export const SettingsScreen: React.FC = () => {
                   style={[
                     styles.themeBtn,
                     {
-                      backgroundColor: catType === t ? theme.primarySoft : theme.background,
-                      borderColor: catType === t ? theme.borderGold : theme.border,
+                      backgroundColor: catType === t ? theme.primary : theme.surfaceLow,
+                      borderColor: catType === t ? theme.primary : theme.border,
                     },
                   ]}
                 >
                   <Text
                     style={[
                       styles.themeLabel,
-                      { color: catType === t ? theme.primaryBright : theme.textSecondary },
+                      { color: catType === t ? '#FFFFFF' : theme.textSecondary },
                     ]}
                   >
                     {t}
@@ -720,7 +716,7 @@ export const SettingsScreen: React.FC = () => {
               style={[
                 styles.input,
                 {
-                  backgroundColor: theme.background,
+                  backgroundColor: theme.surfaceLow,
                   borderColor: theme.border,
                   color: theme.textPrimary,
                 },
@@ -735,7 +731,7 @@ export const SettingsScreen: React.FC = () => {
                   style={[
                     styles.iconOption,
                     {
-                      backgroundColor: catIcon === icon ? `${catColor}25` : theme.background,
+                      backgroundColor: catIcon === icon ? `${catColor}22` : theme.surfaceLow,
                       borderColor: catIcon === icon ? catColor : theme.border,
                     },
                   ]}
@@ -770,9 +766,7 @@ export const SettingsScreen: React.FC = () => {
               onPress={handleCreateCategory}
               style={[styles.primaryBtn, { backgroundColor: theme.primary }]}
             >
-              <Text style={[styles.primaryBtnText, { color: theme.primaryTextOnGold }]}>
-                Create Category
-              </Text>
+              <Text style={styles.primaryBtnText}>Create Category</Text>
             </Pressable>
           </View>
         </View>
@@ -786,7 +780,12 @@ export const SettingsScreen: React.FC = () => {
         onRequestClose={() => setImportModalOpen(false)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: theme.surface, borderColor: theme.borderGold }]}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
+          >
             <View style={styles.cardHeader}>
               <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>
                 Import CSV
@@ -795,8 +794,8 @@ export const SettingsScreen: React.FC = () => {
                 <MaterialCommunityIcons name="close" size={22} color={theme.textSecondary} />
               </Pressable>
             </View>
-            <Text style={[styles.mutedDesc, { color: theme.textMuted }]}>
-              Paste CSV contents exported from Xtrack:
+            <Text style={[styles.mutedDesc, { color: theme.textSecondary }]}>
+              Paste CSV contents exported from XTrack:
             </Text>
             <TextInput
               value={csvInput}
@@ -808,7 +807,7 @@ export const SettingsScreen: React.FC = () => {
               style={[
                 styles.csvBox,
                 {
-                  backgroundColor: theme.background,
+                  backgroundColor: theme.surfaceLow,
                   borderColor: theme.border,
                   color: theme.textPrimary,
                 },
@@ -818,13 +817,12 @@ export const SettingsScreen: React.FC = () => {
               onPress={handleImportCsv}
               style={[styles.primaryBtn, { backgroundColor: theme.income }]}
             >
-              <Text style={[styles.primaryBtnText, { color: theme.primaryTextOnGold }]}>
-                Import Entries
-              </Text>
+              <Text style={styles.primaryBtnText}>Import Entries</Text>
             </Pressable>
           </View>
         </View>
       </Modal>
+
       <PasscodeSetupModal
         visible={passcodeModalOpen}
         onClose={() => setPasscodeModalOpen(false)}
@@ -838,7 +836,12 @@ export const SettingsScreen: React.FC = () => {
         onRequestClose={() => setDisableModalOpen(false)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: theme.surface, borderColor: theme.borderGold }]}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
+          >
             <View style={styles.cardHeader}>
               <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>
                 Disable Vault Lock
@@ -847,7 +850,7 @@ export const SettingsScreen: React.FC = () => {
                 <MaterialCommunityIcons name="close" size={22} color={theme.textSecondary} />
               </Pressable>
             </View>
-            <Text style={[styles.mutedDesc, { color: theme.textMuted }]}>
+            <Text style={[styles.mutedDesc, { color: theme.textSecondary }]}>
               Enter your current PIN or password to turn off app lock:
             </Text>
             <TextInput
@@ -860,7 +863,7 @@ export const SettingsScreen: React.FC = () => {
               style={[
                 styles.input,
                 {
-                  backgroundColor: theme.background,
+                  backgroundColor: theme.surfaceLow,
                   borderColor: theme.border,
                   color: theme.textPrimary,
                 },
@@ -870,9 +873,7 @@ export const SettingsScreen: React.FC = () => {
               onPress={() => void handleDisableLock()}
               style={[styles.primaryBtn, { backgroundColor: theme.expense }]}
             >
-              <Text style={[styles.primaryBtnText, { color: '#FFFFFF' }]}>
-                Verify & Disable
-              </Text>
+              <Text style={styles.primaryBtnText}>Verify & Disable</Text>
             </Pressable>
           </View>
         </View>
@@ -887,139 +888,190 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 16,
-    paddingBottom: 116,
-    gap: 16,
+    paddingBottom: 112,
+    gap: 18,
   },
-  card: {
-    borderRadius: 22,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    padding: 16,
-    gap: 12,
+  pageTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    letterSpacing: -0.3,
   },
-  cardHeader: {
+  pageSub: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  groupWrap: {
+    gap: 8,
+  },
+  groupHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  secTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
+  groupLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.9,
   },
-  secBadge: {
+  statusPill: {
     paddingHorizontal: 9,
     paddingVertical: 3,
-    borderRadius: 10,
-    borderWidth: 1,
+    borderRadius: 999,
   },
-  secBadgeText: {
+  statusPillText: {
     fontSize: 11,
     fontWeight: '700',
   },
-  lockActionsRow: {
+  groupCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  groupRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+  },
+  groupRowCol: {
+    paddingHorizontal: 14,
+    paddingVertical: 13,
     gap: 10,
   },
-  halfBtn: {
+  groupRowInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  rowHeaderLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  rowLeft: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 11,
+    minWidth: 0,
+  },
+  rowTitle: {
+    fontSize: 14.5,
+    fontWeight: '600',
+  },
+  rowSub: {
+    fontSize: 12,
+    marginTop: 1,
+  },
+  linkText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  chipRow: {
+    flexDirection: 'row',
     gap: 6,
-    paddingVertical: 10,
-    borderRadius: 12,
+  },
+  miniChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
     borderWidth: 1,
   },
-  halfBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
+  miniChipText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  chipWrap: {
+  themeSegWrap: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
+    padding: 3,
+    borderRadius: 999,
     borderWidth: 1,
+    gap: 2,
   },
-  chipText: {
-    fontSize: 13,
-    fontWeight: '700',
+  themeSegBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
   },
-  themeRow: {
-    flexDirection: 'row',
-    gap: 8,
+  themeSegText: {
+    fontSize: 11.5,
+    fontWeight: '600',
   },
-  themeBtn: {
-    flex: 1,
+  switchTrack: {
+    width: 44,
+    height: 24,
+    borderRadius: 999,
+    borderWidth: 1,
+    padding: 3,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
   },
-  themeLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    textTransform: 'capitalize',
+  switchThumb: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
   },
   budgetRow: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
     alignItems: 'center',
   },
   input: {
     flex: 1,
+    height: 42,
+    borderRadius: 8,
     borderWidth: 1,
-    borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 10,
     fontSize: 14,
+    fontWeight: '500',
   },
   saveSmallBtn: {
+    height: 42,
     paddingHorizontal: 16,
-    paddingVertical: 11,
-    borderRadius: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   saveSmallText: {
+    color: '#FFFFFF',
+    fontSize: 13,
     fontWeight: '700',
-    fontSize: 14,
   },
-  smallAction: {
+  lockActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  halfBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: 999,
+    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
+    justifyContent: 'center',
+    gap: 6,
   },
-  smallActionText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  mutedDesc: {
-    fontSize: 13,
+  halfBtnText: {
+    fontSize: 12.5,
+    fontWeight: '600',
   },
   customCatList: {
-    gap: 8,
+    gap: 6,
   },
   customCatRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 10,
-    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 8,
     borderWidth: 1,
   },
   customCatLeft: {
@@ -1028,47 +1080,69 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   customCatName: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
   },
   customCatType: {
-    fontSize: 12,
+    fontSize: 11.5,
     textTransform: 'capitalize',
   },
-  actionRow: {
+  dangerBtn: {
+    height: 46,
+    borderRadius: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1,
+    justifyContent: 'center',
+    gap: 8,
   },
-  actionBody: {
-    flex: 1,
-    gap: 2,
-  },
-  actionTitle: {
+  dangerBtnText: {
     fontSize: 14,
-    fontWeight: '600',
-  },
-  actionSub: {
-    fontSize: 12,
+    fontWeight: '700',
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    backgroundColor: 'rgba(0,0,0,0.55)',
     justifyContent: 'center',
-    padding: 20,
+    padding: 18,
   },
   modalCard: {
-    borderRadius: 22,
+    borderRadius: 16,
     borderWidth: 1,
-    padding: 20,
+    padding: 18,
     gap: 14,
+    width: '100%',
+    maxWidth: 420,
+    alignSelf: 'center',
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   modalTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '700',
+  },
+  mutedDesc: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  themeRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  themeBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  themeLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    textTransform: 'capitalize',
   },
   iconGrid: {
     flexDirection: 'row',
@@ -1076,9 +1150,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iconOption: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
+    width: 38,
+    height: 38,
+    borderRadius: 8,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1093,21 +1167,23 @@ const styles = StyleSheet.create({
     height: 26,
     borderRadius: 13,
   },
+  csvBox: {
+    borderRadius: 8,
+    borderWidth: 1,
+    padding: 12,
+    minHeight: 110,
+    textAlignVertical: 'top',
+    fontSize: 12.5,
+  },
   primaryBtn: {
-    paddingVertical: 13,
-    borderRadius: 12,
+    height: 44,
+    borderRadius: 999,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   primaryBtnText: {
-    fontSize: 15,
+    color: '#FFFFFF',
+    fontSize: 14,
     fontWeight: '700',
-  },
-  csvBox: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    fontSize: 12,
-    minHeight: 120,
-    textAlignVertical: 'top',
   },
 });

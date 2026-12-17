@@ -27,7 +27,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
 }) => {
   const { theme, data } = useExpenses();
   const isIncome = transaction.type === 'income';
-  const color = category?.color ?? '#D4AF37';
+  const color = category?.color ?? '#0037B0';
   const iconName = (category?.icon ?? 'apps') as keyof typeof MaterialCommunityIcons.glyphMap;
   const methodLabel =
     PAYMENT_METHODS.find((m) => m.id === transaction.paymentMethod)?.label ?? 'Other';

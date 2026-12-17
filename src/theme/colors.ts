@@ -3,6 +3,8 @@ export interface ThemeColors {
   background: string;
   surface: string;
   surfaceElevated: string;
+  surfaceLow: string;
+  surfaceVariant: string;
   border: string;
   borderGold: string;
   textPrimary: string;
@@ -14,12 +16,14 @@ export interface ThemeColors {
   primarySoft: string;
   income: string;
   incomeSoft: string;
+  incomeBadgeText: string;
   expense: string;
   expenseSoft: string;
   warning: string;
   warningSoft: string;
   tabBar: string;
   heroBg: string;
+  heroContainer: string;
   heroBorder: string;
   heroText: string;
   heroSubtle: string;
@@ -31,68 +35,81 @@ export interface ThemeColors {
   glassActiveBorder: string;
 }
 
-export const DARK_THEME: ThemeColors = {
-  isDark: true,
-  background: '#050507',
-  surface: '#0E0E13',
-  surfaceElevated: '#16161D',
-  border: 'rgba(255, 255, 255, 0.08)',
-  borderGold: 'rgba(232, 198, 108, 0.30)',
-  textPrimary: '#F8F6F0',
-  textSecondary: '#B9B4A6',
-  textMuted: '#736E63',
-  primary: '#DFB94C',
-  primaryBright: '#F7DD8D',
-  primaryTextOnGold: '#090806',
-  primarySoft: 'rgba(223, 185, 76, 0.13)',
-  income: '#34D399',
-  incomeSoft: 'rgba(52, 211, 153, 0.13)',
-  expense: '#FB7185',
-  expenseSoft: 'rgba(251, 113, 133, 0.13)',
-  warning: '#F59E0B',
-  warningSoft: 'rgba(245, 158, 11, 0.14)',
-  tabBar: '#0A0A0E',
-  heroBg: '#0E0D0A',
-  heroBorder: 'rgba(232, 198, 108, 0.34)',
-  heroText: '#FCFBF7',
-  heroSubtle: '#DEC06A',
-  glassBg: 'rgba(18, 18, 24, 0.72)',
-  glassHeaderBg: 'rgba(9, 9, 13, 0.78)',
-  glassBorder: 'rgba(255, 255, 255, 0.14)',
-  glassTopHighlight: 'rgba(255, 255, 255, 0.24)',
-  glassActivePill: 'rgba(223, 185, 76, 0.18)',
-  glassActiveBorder: 'rgba(247, 221, 141, 0.42)',
-};
-
+/**
+ * Stitch "XTrack Precision Ledger" Light & Dark Theme Palettes.
+ * Nordic Slate (#F7FAFD) + Deep Cobalt (#0037B0) + Emerald Mint (#006C4E) in Light,
+ * Obsidian Slate (#101416) + Luminous Cobalt (#1D4ED8 / #B7C4FF) + Mint (#7BD8B1) in Dark.
+ */
 export const LIGHT_THEME: ThemeColors = {
   isDark: false,
-  background: '#F6F4EF',
+  background: '#F7FAFD',
   surface: '#FFFFFF',
-  surfaceElevated: '#FAF8F3',
-  border: 'rgba(20, 18, 13, 0.08)',
-  borderGold: 'rgba(181, 137, 28, 0.32)',
-  textPrimary: '#12110E',
-  textSecondary: '#544F45',
-  textMuted: '#8B8477',
-  primary: '#B5891C',
-  primaryBright: '#D4AF37',
+  surfaceElevated: '#F1F4F7',
+  surfaceLow: '#F1F4F7',
+  surfaceVariant: '#E0E1F4',
+  border: '#C4C5D7',
+  borderGold: 'rgba(0, 55, 176, 0.28)',
+  textPrimary: '#181C1E',
+  textSecondary: '#434655',
+  textMuted: '#747686',
+  primary: '#0037B0',
+  primaryBright: '#1D4ED8',
   primaryTextOnGold: '#FFFFFF',
-  primarySoft: 'rgba(181, 137, 28, 0.10)',
-  income: '#059669',
-  incomeSoft: '#ECFDF5',
-  expense: '#E11D48',
-  expenseSoft: '#FFF1F2',
-  warning: '#D97706',
-  warningSoft: '#FFFBEB',
+  primarySoft: '#E0E1F4',
+  income: '#006C4E',
+  incomeSoft: '#97F5CC',
+  incomeBadgeText: '#007353',
+  expense: '#BA1A1A',
+  expenseSoft: '#FFDAD6',
+  warning: '#7F2500',
+  warningSoft: 'rgba(167, 52, 0, 0.14)',
   tabBar: '#FFFFFF',
-  heroBg: '#0F0E0A',
-  heroBorder: 'rgba(223, 185, 76, 0.38)',
-  heroText: '#FCFBF7',
-  heroSubtle: '#DEC06A',
-  glassBg: 'rgba(255, 254, 250, 0.78)',
-  glassHeaderBg: 'rgba(246, 244, 239, 0.82)',
-  glassBorder: 'rgba(20, 18, 13, 0.10)',
-  glassTopHighlight: 'rgba(255, 255, 255, 0.90)',
-  glassActivePill: 'rgba(181, 137, 28, 0.14)',
-  glassActiveBorder: 'rgba(181, 137, 28, 0.38)',
+  heroBg: '#0037B0',
+  heroContainer: '#1D4ED8',
+  heroBorder: '#1D4ED8',
+  heroText: '#FFFFFF',
+  heroSubtle: '#CAD3FF',
+  glassBg: 'rgba(255, 255, 255, 0.94)',
+  glassHeaderBg: 'rgba(247, 250, 253, 0.92)',
+  glassBorder: '#C4C5D7',
+  glassTopHighlight: 'rgba(255, 255, 255, 0.96)',
+  glassActivePill: '#0037B0',
+  glassActiveBorder: '#1D4ED8',
+};
+
+export const DARK_THEME: ThemeColors = {
+  isDark: true,
+  background: '#101416',
+  surface: '#181C1E',
+  surfaceElevated: '#1C2023',
+  surfaceLow: '#0B0F11',
+  surfaceVariant: '#23293A',
+  border: '#323744',
+  borderGold: 'rgba(183, 196, 255, 0.34)',
+  textPrimary: '#E0E3E6',
+  textSecondary: '#C4C5D7',
+  textMuted: '#8E90A0',
+  primary: '#1D4ED8',
+  primaryBright: '#B7C4FF',
+  primaryTextOnGold: '#FFFFFF',
+  primarySoft: 'rgba(29, 78, 216, 0.24)',
+  income: '#7BD8B1',
+  incomeSoft: '#017756',
+  incomeBadgeText: '#9DFBD1',
+  expense: '#FFB4AB',
+  expenseSoft: 'rgba(147, 0, 10, 0.38)',
+  warning: '#FFB59C',
+  warningSoft: 'rgba(167, 52, 0, 0.28)',
+  tabBar: '#181C1E',
+  heroBg: '#122B72',
+  heroContainer: '#1D4ED8',
+  heroBorder: 'rgba(183, 196, 255, 0.32)',
+  heroText: '#FFFFFF',
+  heroSubtle: '#CAD3FF',
+  glassBg: 'rgba(24, 28, 30, 0.92)',
+  glassHeaderBg: 'rgba(16, 20, 22, 0.92)',
+  glassBorder: '#3B404E',
+  glassTopHighlight: 'rgba(183, 196, 255, 0.16)',
+  glassActivePill: '#1D4ED8',
+  glassActiveBorder: '#B7C4FF',
 };

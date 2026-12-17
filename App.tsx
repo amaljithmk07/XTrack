@@ -5,7 +5,6 @@ import React, { ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
-  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -34,35 +33,35 @@ const TAB_ITEMS: (GlassTabItem<TabKey> & { subtitle: string })[] = [
   {
     key: 'home',
     label: 'Home',
-    subtitle: 'Balance & Salary Coach',
-    icon: 'view-dashboard-outline',
-    activeIcon: 'view-dashboard',
+    subtitle: 'Precision Ledger',
+    icon: 'home-outline',
+    activeIcon: 'home',
   },
   {
     key: 'transactions',
     label: 'Activity',
-    subtitle: 'Search & Filter Ledger',
-    icon: 'swap-horizontal',
-    activeIcon: 'swap-horizontal',
+    subtitle: 'Precision Ledger',
+    icon: 'receipt-text-outline',
+    activeIcon: 'receipt-text',
   },
   {
     key: 'emis',
     label: 'EMIs',
-    subtitle: 'Loans & Interest Tracker',
-    icon: 'calendar-clock-outline',
-    activeIcon: 'calendar-clock',
+    subtitle: 'Loans & Payoff Lab',
+    icon: 'calendar-month-outline',
+    activeIcon: 'calendar-month',
   },
   {
     key: 'analytics',
     label: 'Insights',
-    subtitle: '50/30/20 & Category Limits',
-    icon: 'chart-arc',
-    activeIcon: 'chart-arc',
+    subtitle: '50/30/20 & Budgets',
+    icon: 'chart-donut',
+    activeIcon: 'chart-donut',
   },
   {
     key: 'settings',
     label: 'Settings',
-    subtitle: 'Privacy, Currency & Backup',
+    subtitle: 'Vault & Preferences',
     icon: 'cog-outline',
     activeIcon: 'cog',
   },
@@ -174,8 +173,8 @@ const AppShell: React.FC = () => {
           backgroundColor:
             Platform.OS === 'web'
               ? theme.isDark
-                ? '#020203'
-                : '#EAE6DC'
+                ? '#090C0E'
+                : '#E7EDF4'
               : theme.background,
         },
       ]}
@@ -195,12 +194,12 @@ const AppShell: React.FC = () => {
       >
         {/* Main scrollable viewport wrapped in BlurTargetView so Android blurs cleanly behind floating glass */}
         <BlurTargetView ref={blurTargetRef} style={styles.blurTarget}>
-          {/* Subtle ambient gold glow at the top of the vault */}
+          {/* Subtle ambient cobalt tint at top */}
           <View
             pointerEvents="none"
             style={[
               styles.ambientGlow,
-              { backgroundColor: theme.isDark ? 'rgba(212, 175, 55, 0.06)' : 'rgba(212, 175, 55, 0.09)' },
+              { backgroundColor: theme.isDark ? 'rgba(29, 78, 216, 0.08)' : 'rgba(0, 55, 176, 0.03)' },
             ]}
           />
 
@@ -286,20 +285,16 @@ const AppShell: React.FC = () => {
               <View
                 style={[
                   styles.logoBadge,
-                  { backgroundColor: theme.heroBg, borderColor: theme.borderGold },
+                  { backgroundColor: theme.primary, borderColor: theme.heroBorder },
                 ]}
               >
-                <Image
-                  source={require('./assets/logo-mark.png')}
-                  style={styles.logoImage}
-                  resizeMode="contain"
-                />
+                <Text style={styles.logoLetter}>X</Text>
               </View>
               <View style={styles.brandTextWrap}>
                 <Text numberOfLines={1} style={[styles.appName, { color: theme.textPrimary }]}>
                   XTrack
                 </Text>
-                <Text numberOfLines={1} style={[styles.tabSubtitle, { color: theme.textMuted }]}>
+                <Text numberOfLines={1} style={[styles.tabSubtitle, { color: theme.textSecondary }]}>
                   {currentTabMeta.subtitle}
                 </Text>
               </View>
@@ -314,27 +309,34 @@ const AppShell: React.FC = () => {
                 }}
                 style={[
                   styles.aiHeaderBtn,
-                  { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
+                  { backgroundColor: theme.surfaceVariant, borderColor: theme.border },
                 ]}
               >
                 <MaterialCommunityIcons
-                  name="robot-happy-outline"
-                  size={15}
-                  color={theme.primaryBright}
+                  name="creation"
+                  size={14}
+                  color={theme.isDark ? theme.primaryBright : theme.primary}
                 />
-                <Text style={[styles.aiHeaderText, { color: theme.primaryBright }]}>AI</Text>
+                <Text style={[styles.aiHeaderText, { color: theme.textSecondary }]}>AI</Text>
+              </Pressable>
+              <Pressable
+                accessibilityLabel="Currency and settings"
+                onPress={() => setActiveTab('settings')}
+                style={[
+                  styles.vaultBadge,
+                  { backgroundColor: theme.surfaceLow, borderColor: theme.border },
+                ]}
+              >
+                <Text style={[styles.vaultText, { color: theme.textSecondary }]}>
+                  {data.settings.currency}
+                </Text>
               </Pressable>
               <Pressable
                 accessibilityLabel="How XTrack works"
                 onPress={() => setFlowGuideVisible(true)}
                 style={[
                   styles.glassIconBtn,
-                  {
-                    backgroundColor: theme.isDark
-                      ? 'rgba(255, 255, 255, 0.06)'
-                      : 'rgba(0, 0, 0, 0.04)',
-                    borderColor: theme.border,
-                  },
+                  { backgroundColor: theme.surfaceLow, borderColor: theme.border },
                 ]}
               >
                 <MaterialCommunityIcons
@@ -349,31 +351,16 @@ const AppShell: React.FC = () => {
                   onPress={lockVaultNow}
                   style={[
                     styles.glassIconBtn,
-                    {
-                      backgroundColor: theme.isDark
-                        ? 'rgba(255, 255, 255, 0.06)'
-                        : 'rgba(0, 0, 0, 0.04)',
-                      borderColor: theme.border,
-                    },
+                    { backgroundColor: theme.surfaceLow, borderColor: theme.border },
                   ]}
                 >
                   <MaterialCommunityIcons
                     name="lock-outline"
                     size={16}
-                    color={theme.primaryBright}
+                    color={theme.textPrimary}
                   />
                 </Pressable>
               )}
-              <View
-                style={[
-                  styles.vaultBadge,
-                  { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
-                ]}
-              >
-                <Text style={[styles.vaultText, { color: theme.primaryBright }]}>
-                  {data.settings.currency}
-                </Text>
-              </View>
             </View>
           </View>
         </View>
@@ -437,7 +424,7 @@ const styles = StyleSheet.create({
   phoneFrame: {
     flex: 1,
     width: '100%',
-    maxWidth: 460,
+    maxWidth: 430,
     alignSelf: 'center',
     overflow: 'hidden',
   },
@@ -481,18 +468,19 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   logoBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     borderCurve: 'continuous',
     borderWidth: 1,
-    padding: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  logoImage: {
-    width: '100%',
-    height: '100%',
+  logoLetter: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: -0.3,
   },
   appName: {
     fontSize: 16,

@@ -63,7 +63,7 @@ export const BudgetProgressRow: React.FC<BudgetProgressRowProps> = ({
         </Text>
       </View>
 
-      <View style={[styles.track, { backgroundColor: theme.background }]}>
+      <View style={[styles.track, { backgroundColor: theme.surfaceElevated }]}>
         <View style={[styles.fill, { width: fillWidth, backgroundColor: barColor }]} />
       </View>
 
@@ -83,7 +83,7 @@ export const BudgetProgressRow: React.FC<BudgetProgressRowProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
     padding: 14,
     gap: 10,

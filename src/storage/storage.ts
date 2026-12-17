@@ -13,7 +13,7 @@ export function createInitialAppData(): AppData {
     emis: [],
     settings: {
       currency: 'INR',
-      themeMode: 'dark',
+      themeMode: 'light',
       overallMonthlyBudget: 0,
       initialized: true,
       lockEnabled: false,

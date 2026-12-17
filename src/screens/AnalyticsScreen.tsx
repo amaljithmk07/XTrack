@@ -24,6 +24,7 @@ import {
   calculateLastNMonthsTrend,
   calculateMonthlySummary,
 } from '../utils/finance';
+import { formatCurrency, getCurrentMonthKey, shiftMonthKey } from '../utils/format';
 
 interface AnalyticsScreenProps {
   onOpenAddSalary: () => void;
@@ -37,6 +38,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
   const {
     data,
     selectedMonth,
+    setSelectedMonth,
     theme,
     setCategoryBudget,
     removeCategoryBudget,
@@ -46,6 +48,11 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
   const [budgetCatId, setBudgetCatId] = useState('exp-food');
   const [budgetAmountText, setBudgetAmountText] = useState('');
+
+  const currency = data.settings.currency;
+  const primaryTone = theme.isDark ? theme.primaryBright : theme.primary;
+  const currentMonth = getCurrentMonthKey();
+  const lastMonth = shiftMonthKey(currentMonth, -1);
 
   const summary = useMemo(
     () => calculateMonthlySummary(data.transactions, selectedMonth),
@@ -58,11 +65,11 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
         data.transactions,
         data.categories,
         selectedMonth,
-        data.settings.currency,
+        currency,
         new Date(),
         data.emis
       ),
-    [data.transactions, data.categories, selectedMonth, data.settings.currency, data.emis]
+    [data.transactions, data.categories, selectedMonth, currency, data.emis]
   );
 
   const slices = useMemo(
@@ -119,7 +126,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
   };
 
   const totalForChart = chartType === 'expense' ? summary.expense : summary.income;
-  const currencySymbol = CURRENCIES[data.settings.currency]?.symbol ?? '$';
+  const currencySymbol = CURRENCIES[currency]?.symbol ?? '₹';
 
   return (
     <ScrollView
@@ -127,18 +134,79 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      <MonthSelector />
+      {/* Page Heading */}
+      <View>
+        <Text style={[styles.pageTitle, { color: theme.textPrimary }]}>
+          Insights & budgets
+        </Text>
+        <Text style={[styles.pageSub, { color: theme.textSecondary }]}>
+          {salaryAnalysis.income > 0
+            ? `50/30/20 allocation on ${formatCurrency(salaryAnalysis.income, currency)} income`
+            : 'Add salary & spends to unlock 50/30/20 guidance'}
+        </Text>
+      </View>
 
-      {/* Full Salary & Spend Analysis + Advice */}
-      <SalaryCoachCard analysis={salaryAnalysis} />
+      {/* Period Quick Segmented Pill (This Month / Last Month) */}
+      <View
+        style={[
+          styles.periodTabs,
+          { backgroundColor: theme.surfaceLow, borderColor: theme.border },
+        ]}
+      >
+        <Pressable
+          onPress={() => setSelectedMonth(currentMonth)}
+          style={[
+            styles.periodTab,
+            selectedMonth === currentMonth && { backgroundColor: theme.primary },
+          ]}
+        >
+          <Text
+            style={[
+              styles.periodTabText,
+              {
+                color:
+                  selectedMonth === currentMonth ? '#FFFFFF' : theme.textSecondary,
+              },
+            ]}
+          >
+            This Month
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => setSelectedMonth(lastMonth)}
+          style={[
+            styles.periodTab,
+            selectedMonth === lastMonth && { backgroundColor: theme.primary },
+          ]}
+        >
+          <Text
+            style={[
+              styles.periodTabText,
+              {
+                color:
+                  selectedMonth === lastMonth ? '#FFFFFF' : theme.textSecondary,
+              },
+            ]}
+          >
+            Last Month
+          </Text>
+        </Pressable>
+      </View>
+
+      <MonthSelector />
 
       {/* Category Breakdown Donut */}
       <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <View style={styles.cardHeader}>
           <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>
-            Where It Went
+            Category breakdown
           </Text>
-          <View style={[styles.toggleWrap, { backgroundColor: theme.background }]}>
+          <View
+            style={[
+              styles.toggleWrap,
+              { backgroundColor: theme.surfaceLow, borderColor: theme.border },
+            ]}
+          >
             {(['expense', 'income'] as const).map((t) => {
               const active = chartType === t;
               return (
@@ -148,7 +216,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
                   style={[
                     styles.toggleBtn,
                     active && {
-                      backgroundColor: t === 'expense' ? theme.expense : theme.income,
+                      backgroundColor: t === 'expense' ? theme.primary : theme.income,
                     },
                   ]}
                 >
@@ -168,16 +236,19 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
 
         {slices.length === 0 ? (
           <View style={styles.emptyChart}>
-            <MaterialCommunityIcons name="chart-donut" size={34} color={theme.primary} />
-            <Text style={[styles.emptyText, { color: theme.textMuted }]}>
+            <MaterialCommunityIcons name="chart-donut" size={32} color={primaryTone} />
+            <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
               Add {chartType === 'expense' ? 'expenses' : 'salary or income'} to unlock your category chart.
             </Text>
             <Pressable
               onPress={chartType === 'expense' ? onOpenAddExpense : onOpenAddSalary}
-              style={[styles.emptyActionBtn, { backgroundColor: theme.primarySoft, borderColor: theme.borderGold }]}
+              style={[
+                styles.emptyActionBtn,
+                { backgroundColor: theme.surfaceVariant, borderColor: theme.border },
+              ]}
             >
-              <Text style={[styles.emptyActionText, { color: theme.primaryBright }]}>
-                {chartType === 'expense' ? '+ Add Expense' : '+ Add Salary'}
+              <Text style={[styles.emptyActionText, { color: primaryTone }]}>
+                {chartType === 'expense' ? '+ Log Expense' : '+ Add Salary'}
               </Text>
             </Pressable>
           </View>
@@ -190,10 +261,13 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
         )}
       </View>
 
+      {/* Full 50/30/20 Salary & Spend Analysis + Advice */}
+      <SalaryCoachCard analysis={salaryAnalysis} />
+
       {/* 6-Month Cashflow Trend */}
       <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>
-          6-Month Cashflow Trend
+          6-month cashflow trend
         </Text>
         <MonthlyBarChart points={trendPoints} />
       </View>
@@ -202,26 +276,19 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
       <View style={styles.budgetSection}>
         <View style={styles.cardHeader}>
           <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>
-            Category Limits
+            Category budgets
           </Text>
-          <Pressable
-            onPress={() => openBudgetEditor()}
-            style={[
-              styles.addBudgetBtn,
-              { backgroundColor: theme.primarySoft, borderColor: theme.borderGold },
-            ]}
-          >
-            <MaterialCommunityIcons name="plus" size={16} color={theme.primaryBright} />
-            <Text style={[styles.addBudgetText, { color: theme.primaryBright }]}>
-              Set Limit
+          <Pressable onPress={() => openBudgetEditor()}>
+            <Text style={[styles.addBudgetLink, { color: primaryTone }]}>
+              + Add limit
             </Text>
           </Pressable>
         </View>
 
         {budgetProgress.length === 0 ? (
           <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <Text style={[styles.emptyText, { color: theme.textMuted }]}>
-              No category limits set yet. Tap "Set Limit" to cap any category.
+            <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
+              No category limits set yet. Tap "+ Add limit" to cap any category.
             </Text>
           </View>
         ) : (
@@ -245,7 +312,12 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
         onRequestClose={() => setBudgetModalOpen(false)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: theme.surface }]}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
+          >
             <View style={styles.cardHeader}>
               <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>
                 Set Category Limit
@@ -273,7 +345,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
                     style={[
                       styles.catPickChip,
                       {
-                        backgroundColor: active ? `${cat.color}20` : theme.background,
+                        backgroundColor: active ? `${cat.color}20` : theme.surfaceLow,
                         borderColor: active ? cat.color : theme.border,
                       },
                     ]}
@@ -294,10 +366,10 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
             <View
               style={[
                 styles.budgetInputBox,
-                { backgroundColor: theme.background, borderColor: theme.border },
+                { backgroundColor: theme.surfaceLow, borderColor: theme.border },
               ]}
             >
-              <Text style={[styles.currencySign, { color: theme.textMuted }]}>
+              <Text style={[styles.currencySign, { color: theme.textSecondary }]}>
                 {currencySymbol}
               </Text>
               <TextInput
@@ -326,9 +398,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
                 onPress={handleSaveBudget}
                 style={[styles.modalPrimaryBtn, { backgroundColor: theme.primary }]}
               >
-                <Text style={[styles.modalPrimaryText, { color: theme.primaryTextOnGold }]}>
-                  Save Limit
-                </Text>
+                <Text style={styles.modalPrimaryText}>Save Limit</Text>
               </Pressable>
             </View>
           </View>
@@ -344,11 +414,40 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 16,
-    paddingBottom: 116,
+    paddingBottom: 112,
     gap: 16,
   },
+  pageTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  pageSub: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  periodTabs: {
+    flexDirection: 'row',
+    borderRadius: 999,
+    borderWidth: 1,
+    padding: 4,
+    gap: 4,
+  },
+  periodTab: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  periodTabText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
   card: {
-    borderRadius: 22,
+    borderRadius: 12,
     borderCurve: 'continuous',
     borderWidth: 1,
     padding: 16,
@@ -367,74 +466,72 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 17,
     fontWeight: '700',
+    letterSpacing: -0.2,
+  },
+  addBudgetLink: {
+    fontSize: 12.5,
+    fontWeight: '700',
   },
   toggleWrap: {
     flexDirection: 'row',
-    borderRadius: 10,
+    borderRadius: 999,
+    borderWidth: 1,
     padding: 3,
     gap: 3,
   },
   toggleBtn: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 5,
-    borderRadius: 8,
+    borderRadius: 999,
   },
   toggleText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 11.5,
+    fontWeight: '600',
   },
   emptyChart: {
-    paddingVertical: 32,
+    paddingVertical: 22,
     alignItems: 'center',
     gap: 8,
   },
   emptyText: {
     fontSize: 13,
     textAlign: 'center',
+    lineHeight: 19,
   },
   emptyActionBtn: {
+    marginTop: 4,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 10,
+    borderRadius: 999,
     borderWidth: 1,
-    marginTop: 4,
   },
   emptyActionText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   budgetSection: {
     gap: 10,
-  },
-  addBudgetBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  addBudgetText: {
-    fontSize: 13,
-    fontWeight: '600',
   },
   budgetList: {
     gap: 10,
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    backgroundColor: 'rgba(0,0,0,0.55)',
     justifyContent: 'center',
-    padding: 20,
+    padding: 18,
   },
   modalCard: {
-    borderRadius: 22,
-    padding: 20,
-    gap: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 18,
+    gap: 14,
+    width: '100%',
+    maxWidth: 420,
+    alignSelf: 'center',
   },
   modalTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '700',
   },
   catPickStrip: {
@@ -444,32 +541,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
     borderWidth: 1,
   },
   catPickText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   budgetInputBox: {
     flexDirection: 'row',
     alignItems: 'center',
+    borderRadius: 8,
     borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    gap: 8,
+    paddingHorizontal: 12,
+    height: 46,
+    gap: 6,
   },
   currencySign: {
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '700',
   },
   budgetInput: {
     flex: 1,
-    fontSize: 18,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   modalActions: {
     flexDirection: 'row',
@@ -477,24 +575,26 @@ const styles = StyleSheet.create({
   },
   modalSecondaryBtn: {
     flex: 1,
-    paddingVertical: 12,
-    borderRadius: 12,
+    height: 42,
+    borderRadius: 999,
     borderWidth: 1,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   modalSecondaryText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 13.5,
+    fontWeight: '600',
   },
   modalPrimaryBtn: {
-    flex: 2,
-    paddingVertical: 12,
-    borderRadius: 12,
+    flex: 1.4,
+    height: 42,
+    borderRadius: 999,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   modalPrimaryText: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '700',
   },
 });

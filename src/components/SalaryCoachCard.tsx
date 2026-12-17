@@ -39,7 +39,7 @@ export const SalaryCoachCard: React.FC<SalaryCoachCardProps> = ({
         };
       default:
         return {
-          color: theme.primaryBright,
+          color: theme.isDark ? theme.primaryBright : theme.primary,
           bg: theme.primarySoft,
           icon: 'lightbulb-on-outline' as const,
         };
@@ -57,16 +57,25 @@ export const SalaryCoachCard: React.FC<SalaryCoachCardProps> = ({
     >
       <View style={styles.header}>
         <View style={styles.titleRow}>
-          <View style={[styles.crownBadge, { backgroundColor: theme.primarySoft }]}>
-            <MaterialCommunityIcons name="crown-outline" size={15} color={theme.primaryBright} />
+          <View style={[styles.crownBadge, { backgroundColor: theme.surfaceVariant }]}>
+            <MaterialCommunityIcons
+              name="chart-donut"
+              size={15}
+              color={theme.isDark ? theme.primaryBright : theme.primary}
+            />
           </View>
           <Text style={[styles.title, { color: theme.textPrimary }]}>
-            Salary & Spend Advisor
+            Salary & spend advisor
           </Text>
         </View>
         {analysis.income > 0 && (
-          <View style={[styles.guidePill, { backgroundColor: theme.surfaceElevated }]}>
-            <Text style={[styles.benchmarkText, { color: theme.primaryBright }]}>
+          <View style={[styles.guidePill, { backgroundColor: theme.surfaceLow }]}>
+            <Text
+              style={[
+                styles.benchmarkText,
+                { color: theme.isDark ? theme.primaryBright : theme.primary },
+              ]}
+            >
               50 · 30 · 20
             </Text>
           </View>
@@ -185,7 +194,7 @@ export const SalaryCoachCard: React.FC<SalaryCoachCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 22,
+    borderRadius: 12,
     borderCurve: 'continuous',
     borderWidth: 1,
     padding: 16,
