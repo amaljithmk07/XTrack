@@ -1,6 +1,6 @@
 {
-  "version": "1.2.0",
-  "changelog": "Luxury Obsidian & Gold metallic UI, Smart EMI Payoff Moves simulator, Years/Months tenure (up to 40 yrs), and Next EMI Due Date with Late Penalty tracking.",
-  "apkUrl": "https://6slxkizhz5ifnqbs.public.blob.vercel-storage.com/xtrack-v1.2.0.apk",
-  "apkSize": "71.3 MB"
+  "version": "1.2.1",
+  "changelog": "XTrack AI Coach with live Google Gemini (BYOK) + offline fallback, plus Double-EMI, Rollover Cascade, and +5%/yr Step-Up payoff tactics.",
+  "apkUrl": "https://6slxkizhz5ifnqbs.public.blob.vercel-storage.com/xtrack-v1.2.1.apk",
+  "apkSize": "71.4 MB"
 }
