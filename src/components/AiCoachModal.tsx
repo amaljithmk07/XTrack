@@ -3,6 +3,7 @@ import React, { ComponentRef, useEffect, useMemo, useRef, useState } from 'react
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -20,7 +21,7 @@ import {
   generateAiCoachReply,
 } from '../utils/aiCoach';
 import { askAiCoachWithOptionalGemini } from '../utils/geminiClient';
-import { getGeminiApiKey } from '../utils/security';
+import { getGeminiApiKey, saveGeminiApiKey } from '../utils/security';
 import { SheetHandle } from './SheetHandle';
 
 interface AiCoachModalProps {
@@ -57,6 +58,8 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
   const [input, setInput] = useState('');
   const [isThinking, setIsThinking] = useState(false);
   const [hasGeminiKey, setHasGeminiKey] = useState(false);
+  const [showKeySetup, setShowKeySetup] = useState(false);
+  const [inlineKeyInput, setInlineKeyInput] = useState('');
 
   const welcomeMessage = useMemo<UiChatMessage>(() => {
     const initial = generateAiCoachReply('summary overview', data, selectedMonth);
@@ -80,8 +83,31 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
   useEffect(() => {
     if (!visible) return;
     setMessages((prev) => (prev.length <= 1 ? [welcomeMessage] : prev));
-    void getGeminiApiKey().then((k) => setHasGeminiKey(Boolean(k && k.trim())));
+    void getGeminiApiKey().then((k) => {
+      const has = Boolean(k && k.trim());
+      setHasGeminiKey(has);
+      if (has) setShowKeySetup(false);
+    });
   }, [visible, welcomeMessage]);
+
+  const handleSaveInlineKey = async () => {
+    const trimmed = inlineKeyInput.trim();
+    if (!trimmed) return;
+    await saveGeminiApiKey(trimmed);
+    setHasGeminiKey(true);
+    setShowKeySetup(false);
+    setInlineKeyInput('');
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `sys-${Date.now()}`,
+        role: 'assistant',
+        provider: 'gemini',
+        text: 'Google Gemini key saved on this device! Ask me anything now—I will answer using live Gemini 2.5 Flash grounded in your XTrack vault.',
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+  };
 
   const sendPrompt = async (textToSend: string) => {
     const trimmed = textToSend.trim();
@@ -190,12 +216,7 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                     XTrack AI Coach
                   </Text>
                   <Pressable
-                    onPress={() => {
-                      if (!hasGeminiKey) {
-                        onClose();
-                        onNavigateTab('settings');
-                      }
-                    }}
+                    onPress={() => setShowKeySetup((v) => !v)}
                     style={[
                       styles.privacyBadge,
                       {
@@ -219,8 +240,8 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
                 </View>
                 <Text style={[styles.headerSub, { color: theme.textMuted }]}>
                   {hasGeminiKey
-                    ? 'Powered by your encrypted Gemini key (+ offline fallback)'
-                    : 'Offline engine active · Tap "Set Gemini Key" for full LLM'}
+                    ? 'Powered by live Google Gemini (+ offline fallback)'
+                    : 'Offline fallback active · Tap "Set Gemini Key" to connect AI'}
                 </Text>
               </View>
             </View>
@@ -228,6 +249,55 @@ export const AiCoachModal: React.FC<AiCoachModalProps> = ({
               <MaterialCommunityIcons name="close" size={23} color={theme.textSecondary} />
             </Pressable>
           </View>
+
+          {showKeySetup && (
+            <View
+              style={[
+                styles.keySetupBar,
+                { backgroundColor: theme.surfaceElevated, borderBottomColor: theme.border },
+              ]}
+            >
+              <View style={styles.keySetupTop}>
+                <Text style={[styles.keySetupTitle, { color: theme.textPrimary }]}>
+                  Connect Real Google Gemini ($0 Free Key)
+                </Text>
+                <Pressable
+                  onPress={() => void Linking.openURL('https://aistudio.google.com/apikey')}
+                >
+                  <Text style={[styles.keySetupLink, { color: theme.primaryBright }]}>
+                    Get Key →
+                  </Text>
+                </Pressable>
+              </View>
+              <View style={styles.keyInputRow}>
+                <TextInput
+                  value={inlineKeyInput}
+                  onChangeText={setInlineKeyInput}
+                  placeholder="Paste AIzaSy... Gemini API key"
+                  placeholderTextColor={theme.textMuted}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  style={[
+                    styles.keyInput,
+                    {
+                      backgroundColor: theme.background,
+                      borderColor: theme.border,
+                      color: theme.textPrimary,
+                    },
+                  ]}
+                />
+                <Pressable
+                  onPress={() => void handleSaveInlineKey()}
+                  style={[styles.keySaveBtn, { backgroundColor: theme.primary }]}
+                >
+                  <Text style={[styles.keySaveText, { color: theme.primaryTextOnGold }]}>
+                    Connect
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
 
           {/* Chat Feed */}
           <ScrollView
@@ -440,11 +510,55 @@ const styles = StyleSheet.create({
   },
   sheet: {
     height: '88%',
+    width: '100%',
+    maxWidth: 460,
+    alignSelf: 'center',
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
     borderCurve: 'continuous',
     borderTopWidth: 1,
     overflow: 'hidden',
+  },
+  keySetupBar: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    gap: 8,
+  },
+  keySetupTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  keySetupTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  keySetupLink: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  keyInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  keyInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 12.5,
+  },
+  keySaveBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 12,
+  },
+  keySaveText: {
+    fontSize: 12,
+    fontWeight: '800',
   },
   header: {
     flexDirection: 'row',

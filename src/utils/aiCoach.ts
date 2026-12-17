@@ -94,6 +94,28 @@ export function generateAiCoachReply(
 
   const topTarget = findMentionedLoan(q, activeEmis) ?? emiPlan.avalancheTarget ?? activeEmis[0] ?? null;
 
+  // 0. Natural conversational greetings & small talk (only when offline fallback runs)
+  const cleanWord = q.replace(/[!?.]+$/g, '').trim();
+  if (/^(h+i+|h+e+l+o+|h+e+y+|yo|good\s*(morning|afternoon|evening)|how\s+are\s+you|sup)$/i.test(cleanWord)) {
+    return {
+      text:
+        monthSummary.income === 0 && activeEmis.length === 0
+          ? `Hey! I'm ready to help—right now your vault is empty, and I'm running in offline math mode (tap "Set Gemini Key" above for full conversational Gemini AI).\n\nWant to add your monthly salary or an EMI first, or ask me any loan strategy question?`
+          : `Hey! Looking at ${monthKey}, you have ${formatCurrency(monthSummary.net, currency)} net balance and ${activeEmis.length} active EMI(s). What would you like to analyze or simulate?`,
+      followUps:
+        monthSummary.income === 0
+          ? ['Hold 1 EMI & pay double on another?', 'How to finish a long loan faster?']
+          : DEFAULT_AI_PROMPTS.slice(0, 3),
+    };
+  }
+
+  if (/^(thanks|thank\s*you|thx|ok|okay|cool|nice|great)$/i.test(cleanWord)) {
+    return {
+      text: `Anytime! Let me know if you want to run another EMI payoff simulation, check late penalty risks, or review your 50/30/20 spending split.`,
+      followUps: DEFAULT_AI_PROMPTS.slice(0, 3),
+    };
+  }
+
   // 1. "Hold one EMI & pay double another" / Rollover / Double / Snowball vs Avalanche
   if (
     q.includes('hold') ||
